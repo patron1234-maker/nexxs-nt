@@ -14,6 +14,13 @@ from flask import Flask, jsonify, request, render_template, Response
 
 app = Flask(__name__)
 
+try:
+    from flask_compress import Compress
+    Compress(app)
+except ImportError:
+    pass
+
+S = requests.Session()
 UA = {"User-Agent": "NEXUS-OSINT/1.0"}
 TIMEOUT = 15
 
@@ -27,7 +34,8 @@ LIMIT = 90
 def rate_limit():
     if not request.path.startswith("/api/"):
         return None
-    ip = request.remote_addr or "?"
+    ip = (request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+          or request.remote_addr or "?")
     now = time.time()
     with _lock:
         arr = [t for t in _hits.get(ip, []) if now - t < 60]
@@ -36,10 +44,12 @@ def rate_limit():
             return jsonify({"error": "Çok fazla istek, biraz bekle."}), 429
         arr.append(now)
         _hits[ip] = arr
+        if len(_hits) > 2000:
+            _hits.clear()
     return None
 
 
-# ---------- Önbellek (10 dk) ----------
+# ---------- Önbellek (10 dk, hatalar önbelleğe alınmaz) ----------
 _cache = {}
 TTL = 600
 
@@ -79,7 +89,7 @@ def valid_ip(v):
 
 def get(url, **kw):
     headers = {**UA, **kw.pop("headers", {})}
-    return requests.get(url, headers=headers, timeout=kw.pop("timeout", TIMEOUT), **kw)
+    return S.get(url, headers=headers, timeout=kw.pop("timeout", TIMEOUT), **kw)
 
 
 def upstream_error(e):
@@ -112,7 +122,7 @@ def hudson(kind, param, value):
 
 @app.route("/api/email")
 def api_email():
-    v = request.args.get("email", "").strip()
+    v = request.args.get("email", "").strip().lower()
     if not EMAIL_RE.match(v):
         return bad("Geçersiz e-posta.")
     try:
@@ -149,7 +159,6 @@ def api_phone():
     if not re.fullmatch(r"\+?\d{7,20}", v):
         return bad("Geçersiz telefon.")
     try:
-        # Hudson Rock telefon numarasını username uç noktasıyla arar
         return jsonify(hudson("username", "username", v))
     except requests.RequestException as e:
         return upstream_error(e)
@@ -158,7 +167,7 @@ def api_phone():
 # ---------- XposedOrNot ----------
 @app.route("/api/breach")
 def api_breach():
-    v = request.args.get("email", "").strip()
+    v = request.args.get("email", "").strip().lower()
     if not EMAIL_RE.match(v):
         return bad("Geçersiz e-posta.")
 
@@ -170,7 +179,7 @@ def api_breach():
         return r.json()
 
     try:
-        return jsonify(cached(("xon", v.lower()), run))
+        return jsonify(cached(("xon", v), run))
     except requests.RequestException as e:
         return upstream_error(e)
 
@@ -179,6 +188,8 @@ def api_breach():
 @app.route("/api/leakcheck")
 def api_leakcheck():
     v = request.args.get("query", "").strip()
+    if "@" in v:
+        v = v.lower()
     if not (3 <= len(v) <= 100):
         return bad("En az 3 karakter gir.")
 
@@ -188,7 +199,7 @@ def api_leakcheck():
         return r.json()
 
     try:
-        return jsonify(cached(("lc", v.lower()), run))
+        return jsonify(cached(("lc", v), run))
     except requests.RequestException as e:
         return upstream_error(e)
 
@@ -244,44 +255,64 @@ def api_mailrecords():
         return upstream_error(e)
 
 
-# ---------- IP ----------
+# ---------- IP (yedekli) ----------
+def ip_ipwho(v):
+    r = get("https://ipwho.is/" + v)
+    r.raise_for_status()
+    j = r.json()
+    if not j.get("success", True):
+        raise ValueError(j.get("message", "ipwho.is hata verdi"))
+    conn = j.get("connection") or {}
+    tz = j.get("timezone") or {}
+    return {
+        "ip": j.get("ip"), "city": j.get("city"), "region": j.get("region"),
+        "country": j.get("country"), "country_name": j.get("country"),
+        "country_code": j.get("country_code"), "postal": j.get("postal"),
+        "latitude": j.get("latitude"), "longitude": j.get("longitude"),
+        "timezone": tz.get("id"), "asn": conn.get("asn"),
+        "org": conn.get("org") or conn.get("isp"), "hostname": conn.get("domain"),
+    }
+
+
+def ip_ipapi(v):
+    r = get("http://ip-api.com/json/" + v, params={
+        "fields": "status,message,country,countryCode,regionName,city,zip,lat,lon,timezone,isp,org,as,reverse,query"})
+    r.raise_for_status()
+    j = r.json()
+    if j.get("status") != "success":
+        raise ValueError(j.get("message", "ip-api hata verdi"))
+    return {
+        "ip": j.get("query"), "city": j.get("city"), "region": j.get("regionName"),
+        "country": j.get("country"), "country_name": j.get("country"),
+        "country_code": j.get("countryCode"), "postal": j.get("zip"),
+        "latitude": j.get("lat"), "longitude": j.get("lon"),
+        "timezone": j.get("timezone"), "asn": j.get("as"),
+        "org": j.get("org") or j.get("isp"), "hostname": j.get("reverse") or None,
+    }
+
+
+def lookup_ip(v):
+    errs = []
+    for fn in (ip_ipwho, ip_ipapi):
+        try:
+            return fn(v)
+        except (requests.RequestException, ValueError) as e:
+            errs.append(f"{fn.__name__}: {e}")
+    raise RuntimeError("; ".join(errs))
+
+
 @app.route("/api/ip")
 def api_ip():
     v = request.args.get("ip", "").strip()
     if not valid_ip(v):
         return bad("Geçersiz IP.")
-
-    def run():
-        r = get("https://ipwho.is/" + v)
-        r.raise_for_status()
-        j = r.json()
-        if not j.get("success", True):
-            return {"error": j.get("message", "Sorgu başarısız")}
-        conn = j.get("connection") or {}
-        tz = j.get("timezone") or {}
-        return {
-            "ip": j.get("ip"),
-            "city": j.get("city"),
-            "region": j.get("region"),
-            "country": j.get("country"),
-            "country_name": j.get("country"),
-            "country_code": j.get("country_code"),
-            "postal": j.get("postal"),
-            "latitude": j.get("latitude"),
-            "longitude": j.get("longitude"),
-            "timezone": tz.get("id"),
-            "asn": conn.get("asn"),
-            "org": conn.get("org") or conn.get("isp"),
-            "hostname": conn.get("domain"),
-        }
-
+    o = ipaddress.ip_address(v)
+    if o.is_private or o.is_loopback or o.is_link_local or o.is_reserved:
+        return bad("Bu özel/yerel bir IP adresi; internette konumu yok.")
     try:
-        data = cached(("ip", v), run)
-        if "error" in data:
-            return bad(data["error"], 502)
-        return jsonify(data)
-    except requests.RequestException as e:
-        return upstream_error(e)
+        return jsonify(cached(("ip", v), lambda: lookup_ip(v)))
+    except RuntimeError as e:
+        return bad("IP sorgusu başarısız: " + str(e), 502)
 
 
 # ---------- Discord ----------
@@ -305,15 +336,14 @@ def api_discord():
     }
 
     def fetch_profile():
-        try:
-            r = get(f"https://japi.rest/discord/v1/user/{uid}")
-            if r.ok:
-                return (r.json() or {}).get("data") or {}
-        except Exception:
-            pass
-        return {}
+        r = get(f"https://japi.rest/discord/v1/user/{uid}")
+        r.raise_for_status()
+        return (r.json() or {}).get("data") or {}
 
-    d = cached(("dc", uid), fetch_profile)
+    try:
+        d = cached(("dc", uid), fetch_profile)
+    except Exception:
+        d = {}
 
     def cdn(kind, h):
         if not h:
