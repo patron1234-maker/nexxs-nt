@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEXUS OSINT</title>
+<style>
+  :root{
+    --bg:#000;--fg:#fff;--dim:#9a9a9a;--faint:#5a5a5a;
+    --line:rgba(255,255,255,.14);--card:rgba(255,255,255,.04);
+    --red:#ff5d6c;--amber:#fbbf24;--acc:#ffffff;--acc-rgb:255,255,255;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{min-height:100vh;background:var(--bg);color:var(--fg);font-family:"Inter","Segoe UI",system-ui,sans-serif;overflow-x:hidden}
+
+  #gPart{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+  .globe-bg{
+    position:fixed;top:50%;left:50%;
+    width:min(90vh,820px);height:min(90vh,820px);
+    margin:calc(min(90vh,820px)/-2) 0 0 calc(min(90vh,820px)/-2);
+    opacity:.5;z-index:0;pointer-events:none;
+    animation:breathe 8s ease-in-out infinite;transition:opacity .6s;
+  }
+  .globe-bg.focus{animation:none;opacity:.85}
+  @keyframes breathe{50%{opacity:.62}}
+  .vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(circle at 50% 40%,transparent 30%,#000 85%)}
+
+  .accents{
+    position:fixed;top:16px;right:16px;z-index:5;display:flex;gap:8px;align-items:center;
+    padding:8px 10px;border:1px solid var(--line);border-radius:99px;
+    background:rgba(10,10,10,.7);backdrop-filter:blur(8px);
+  }
+  .accents button{width:16px;height:16px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:transform .2s}
+  .accents button:hover{transform:scale(1.25)}
+  .accents button.on{border-color:#fff;box-shadow:0 0 10px currentColor}
+
+  .shell{position:relative;z-index:2;max-width:980px;margin:auto;padding:34px 18px 80px}
+  .hero{text-align:center;padding:30px 0 10px;animation:fadeUp .9s cubic-bezier(.2,.8,.2,1) both}
+  .logo-wrap{
+    width:150px;height:150px;margin:0 auto 18px;border-radius:50%;position:relative;
+    box-shadow:0 0 0 1px var(--line),0 0 60px rgba(var(--acc-rgb),.18);animation:float 6s ease-in-out infinite;
+  }
+  .logo-wrap canvas{width:100%;height:100%;display:block}
+  .logo-wrap::after{content:"";position:absolute;inset:0;border-radius:50%;border:1px solid rgba(var(--acc-rgb),.45);animation:ring 3s ease-out infinite}
+  @keyframes ring{from{transform:scale(1);opacity:.6}to{transform:scale(1.35);opacity:0}}
+  @keyframes float{50%{transform:translateY(-8px)}}
+  h1{font-size:clamp(30px,6vw,52px);font-weight:800;letter-spacing:10px;text-indent:10px;animation:glitch 8s infinite}
+  @keyframes glitch{
+    0%,92%,100%{text-shadow:none;transform:none}
+    93%{text-shadow:3px 0 var(--acc),-3px 0 #ff5d6c;transform:translateX(2px)}
+    95%{text-shadow:-3px 0 var(--acc),3px 0 #ff5d6c;transform:translateX(-2px)}
+    97%{text-shadow:none;transform:none}
+  }
+  .tag{margin-top:8px;font-size:12px;letter-spacing:5px;color:var(--dim);text-transform:uppercase}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+
+  .tabs{display:flex;gap:8px;justify-content:center;margin:26px 0 0;flex-wrap:wrap}
+  .tabs button{
+    padding:10px 18px;border-radius:12px;cursor:pointer;background:transparent;color:#fff;
+    border:1px solid var(--line);font-size:11.5px;font-weight:700;letter-spacing:2px;transition:.2s;
+  }
+  .tabs button:hover{border-color:rgba(var(--acc-rgb),.6)}
+  .tabs button.on{background:var(--acc);color:#000;border-color:var(--acc)}
+
+  .search{
+    margin:26px 0 12px;padding:8px;border:1px solid var(--line);border-radius:20px;
+    background:rgba(10,10,10,.85);backdrop-filter:blur(10px);display:flex;gap:8px;flex-wrap:wrap;
+    transition:border-color .25s, box-shadow .25s;animation:fadeUp .9s .15s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .search:focus-within{border-color:rgba(var(--acc-rgb),.7);box-shadow:0 0 0 4px rgba(var(--acc-rgb),.08),0 0 40px rgba(var(--acc-rgb),.14)}
+  .search input{flex:1;min-width:220px;background:transparent;border:0;outline:0;color:#fff;font-size:16px;padding:15px 16px;font-family:inherit}
+  .search input::placeholder{color:var(--faint)}
+  .search button,.pbtn{
+    border:0;cursor:pointer;padding:0 28px;border-radius:14px;background:var(--acc);color:#000;
+    font-weight:700;letter-spacing:2px;font-size:13px;transition:transform .2s, box-shadow .2s;
+  }
+  .pbtn{padding:14px 24px;margin-top:12px}
+  .search button:hover,.pbtn:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(var(--acc-rgb),.35)}
+  .search button:active,.pbtn:active{transform:scale(.97)}
+  .search button:disabled,.pbtn:disabled{opacity:.5;cursor:wait}
+
+  .recent{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:0 6px;min-height:4px}
+  .rchip{padding:5px 12px;border:1px solid var(--line);border-radius:99px;font-size:12px;color:var(--dim);cursor:pointer;background:var(--card);transition:.2s}
+  .rchip:hover{color:#000;background:var(--acc);border-color:var(--acc)}
+  .rclear{font-size:11px;color:var(--faint);cursor:pointer;letter-spacing:2px;margin-left:4px}
+  .rclear:hover{color:var(--red)}
+
+  .meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--dim);padding:0 6px;animation:fadeUp .9s .25s both}
+  .meta b{letter-spacing:2px}
+  #type{padding:3px 12px;border:1px solid var(--acc);border-radius:99px;color:var(--acc);font-size:11px}
+
+  .bar{height:2px;margin:18px 0 0;background:rgba(255,255,255,.08);overflow:hidden;border-radius:2px;opacity:0;transition:opacity .2s}
+  .bar.on{opacity:1}
+  .bar i{display:block;height:100%;width:30%;background:var(--acc);animation:slide 1s linear infinite}
+  @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(450%)}}
+
+  .log{
+    margin-top:14px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(5,5,5,.8);
+    font:12px/1.8 ui-monospace,Consolas,"Courier New",monospace;color:var(--dim);max-height:170px;overflow:auto;
+  }
+  .ln{animation:fadeUp .3s both}
+  .ln.ok{color:var(--acc)}
+  .ln.bad{color:var(--red)}
+
+  #results,#hdrOut,#pwdOut{margin-top:22px}
+  .block{
+    position:relative;margin-bottom:18px;border:1px solid var(--line);border-radius:20px;
+    background:rgba(8,8,8,.72);backdrop-filter:blur(10px);padding:22px;
+    animation:fadeUp .5s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .block::after{content:"";position:absolute;left:24px;right:24px;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--acc),transparent);opacity:.55}
+  .block h3{font-size:12px;letter-spacing:4px;color:var(--dim);margin-bottom:16px;display:flex;align-items:center;gap:10px}
+  .block h3::before{content:"";width:8px;height:8px;background:var(--acc);border-radius:2px;animation:pulse 2s infinite}
+  @keyframes pulse{50%{opacity:.3}}
+
+  .summary{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+  .sum-line{font-size:15px;margin-bottom:4px}
+  .sum-note{font-size:11px;color:var(--faint);margin-top:10px}
+  .gauge{position:relative;width:96px;height:96px;flex:none}
+  .g-fg{stroke-dasharray:var(--v) 226.2;animation:gauge 1.3s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes gauge{from{stroke-dasharray:0 226.2}}
+  .g-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .g-txt b{font-size:24px;line-height:1}
+  .g-txt small{font-size:9px;letter-spacing:2px;color:var(--dim);margin-top:3px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+  .cell{
+    padding:14px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:var(--card);
+    animation:pop .4s cubic-bezier(.2,.8,.2,1) both;cursor:pointer;transition:border-color .2s, transform .2s;
+  }
+  .cell:hover{border-color:rgba(var(--acc-rgb),.6);transform:translateY(-2px)}
+  @keyframes pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+  .cell small{display:block;font-size:10px;letter-spacing:2px;color:var(--faint);margin-bottom:6px;text-transform:uppercase}
+  .cell div{font-size:15px;word-break:break-word}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .chip{padding:7px 12px;border:1px solid var(--line);border-radius:99px;font-size:12.5px;background:var(--card);animation:pop .35s both}
+  .lk{cursor:pointer;border-color:rgba(var(--acc-rgb),.5);transition:.2s}
+  .lk:hover,.ql:hover{background:var(--acc);color:#000;border-color:var(--acc)}
+  .ql{color:#fff;text-decoration:none;transition:.2s}
+  .sub{font-size:11px;letter-spacing:3px;color:var(--faint);margin:18px 0 8px}
+  .ok{color:#fff}.bad{color:var(--red)}.muted{color:var(--dim)}
+  .warn{margin-top:14px;padding:10px 14px;border:1px solid rgba(251,191,36,.5);border-radius:12px;color:var(--amber);font-size:13px}
+  .qnote{font-size:11px;color:var(--faint);margin-top:14px}
+
+  details{margin-top:14px}
+  summary{cursor:pointer;font-size:12px;color:var(--dim);letter-spacing:2px;user-select:none}
+  summary:hover{color:var(--acc)}
+  pre{margin-top:10px;padding:14px;border-radius:12px;background:#050505;border:1px solid var(--line);font-size:12px;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#bbb}
+
+  .skeleton{height:90px;border-radius:16px;margin-bottom:14px;background:linear-gradient(90deg,#0b0b0b 25%,#1a1a1a 50%,#0b0b0b 75%);background-size:200% 100%;animation:shimmer 1.2s infinite}
+  @keyframes shimmer{to{background-position:-200% 0}}
+
+  .profile{display:flex;gap:20px;align-items:center;flex-wrap:wrap;padding:18px;margin-bottom:14px;border:1px solid var(--line);border-radius:16px;background:var(--card);animation:pop .45s both}
+  .profile img.avatar{width:96px;height:96px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px rgba(var(--acc-rgb),.4),0 0 30px rgba(var(--acc-rgb),.18)}
+  .profile .name{font-size:22px;font-weight:700}
+  .profile .handle{color:var(--dim);font-size:14px;margin-top:4px;word-break:break-all}
+  .profile a{color:var(--acc)}
+  img.banner{width:100%;max-height:170px;object-fit:cover;border-radius:14px;margin-bottom:14px;border:1px solid var(--line)}
+
+  .export{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 22px;animation:fadeUp .5s both}
+  .export button{
+    padding:11px 18px;border-radius:12px;cursor:pointer;background:transparent;color:#fff;
+    border:1px solid var(--line);font-size:11.5px;font-weight:700;letter-spacing:2px;transition:.2s;
+  }
+  .export button:hover{background:var(--acc);color:#000;border-color:var(--acc);transform:translateY(-2px);box-shadow:0 10px 26px rgba(var(--acc-rgb),.3)}
+
+  .pane{margin-top:26px;animation:fadeUp .5s both}
+  .pane h2{font-size:13px;letter-spacing:4px;color:var(--dim);margin-bottom:6px}
+  .pane p.help{font-size:12px;color:var(--faint);margin-bottom:12px;line-height:1.7}
+  .ta{
+    width:100%;min-height:160px;resize:vertical;padding:14px;border:1px solid var(--line);border-radius:16px;
+    background:rgba(10,10,10,.85);color:#fff;font:13px/1.6 ui-monospace,Consolas,monospace;outline:0;
+  }
+  .ta:focus,.pin:focus{border-color:rgba(var(--acc-rgb),.7)}
+  .pin{
+    width:100%;padding:15px 16px;border:1px solid var(--line);border-radius:16px;
+    background:rgba(10,10,10,.85);color:#fff;font-size:16px;outline:0;font-family:inherit;
+  }
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{font-size:10px;letter-spacing:2px;color:var(--faint);text-align:left;padding:8px 10px;text-transform:uppercase}
+  td{padding:10px;border-top:1px solid rgba(255,255,255,.08);word-break:break-word}
+  tbody tr{cursor:pointer;transition:background .2s}
+  tbody tr:hover{background:rgba(var(--acc-rgb),.08)}
+
+  #toast{
+    position:fixed;left:50%;bottom:28px;z-index:9;transform:translate(-50%,20px);opacity:0;pointer-events:none;
+    padding:10px 20px;border-radius:99px;background:var(--acc);color:#000;font-size:12px;font-weight:700;letter-spacing:2px;transition:.3s;
+  }
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+
+  footer{margin-top:40px;text-align:center;font-size:11px;color:var(--faint);line-height:1.8;letter-spacing:1px}
+  .hidden{display:none!important}
+
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  @media(max-width:600px){.search button{padding:15px;width:100%}.accents{top:8px;right:8px}}
+</style>
+</head>
+<body>
+
+<canvas id="gPart"></canvas>
+<canvas class="globe-bg" id="gBg"></canvas>
+<div class="vignette"></div>
+<div class="accents" id="accents" title="Vurgu rengi"></div>
+
+<div class="shell">
+
+  <div class="hero">
+    <div class="logo-wrap"><canvas id="gLogo"></canvas></div>
+    <h1>NEXUS OSINT</h1>
+    <div class="tag">Global Intelligence Terminal</div>
+  </div>
+
+  <div class="tabs">
+    <button id="tab-scan" class="on" onclick="showTab('scan')">TARAMA</button>
+    <button id="tab-bulk" onclick="showTab('bulk')">TOPLU TARAMA</button>
+    <button id="tab-hdr" onclick="showTab('hdr')">E-POSTA BAŞLIĞI</button>
+    <button id="tab-pwd" onclick="showTab('pwd')">PAROLA KONTROLÜ</button>
+  </div>
+
+  <!-- ===== TARAMA ===== -->
+  <div id="pane-scan">
+    <div class="search">
+      <input id="q" autocomplete="off" spellcheck="false"
+        placeholder="e-posta · domain · IP · telefon · kullanıcı adı · Discord ID   (Ctrl+K)"
+        oninput="detect()" onkeydown="if(event.key==='Enter')run()">
+      <button id="btn" onclick="run()">TARA</button>
+    </div>
+    <div class="recent" id="recent"></div>
+    <div class="meta">
+      <span>Tür: <b id="type">—</b></span>
+      <span id="timer"></span>
+    </div>
+    <div class="bar" id="bar"><i></i></div>
+    <div class="log hidden" id="log"></div>
+    <div id="results"></div>
+    <div class="export hidden" id="exportBar">
+      <button onclick="downloadJSON()">JSON İNDİR</button>
+      <button onclick="copyJSON(this)">KOPYALA</button>
+      <button onclick="downloadTXT()">TXT İNDİR</button>
+    </div>
+  </div>
+
+  <!-- ===== TOPLU TARAMA ===== -->
+  <div id="pane-bulk" class="pane hidden">
+    <h2>TOPLU TARAMA</h2>
+    <p class="help">Her satıra bir hedef yaz (en fazla 15). Tür otomatik algılanır; sonuç satırına tıklarsan o hedef detaylı taranır.</p>
+    <textarea class="ta" id="bulkIn" placeholder="ornek@mail.com&#10;example.com&#10;8.8.8.8"></textarea>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="pbtn" id="bulkBtn" onclick="bulkRun()">TOPLU TARA</button>
+      <button class="pbtn" style="background:transparent;color:#fff;border:1px solid var(--line)" onclick="bulkCSV()">CSV İNDİR</button>
+    </div>
+    <div class="block hidden" id="bulkBox" style="margin-top:20px">
+      <h3>SONUÇLAR</h3>
+      <table>
+        <thead><tr><th>Hedef</th><th>Tür</th><th>Özet</th></tr></thead>
+        <tbody id="bulkBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== E-POSTA BAŞLIĞI ===== -->
+  <div id="pane-hdr" class="pane hidden">
+    <h2>E-POSTA BAŞLIĞI ANALİZİ</h2>
+    <p class="help">E-postanın ham başlığını (Gmail: ⋮ → "Orijinali göster") yapıştır. Analiz tamamen tarayıcında yapılır, sunucuya veri gitmez.</p>
+    <textarea class="ta" id="hdrIn" placeholder="Received: from ...&#10;From: ...&#10;Authentication-Results: ..."></textarea>
+    <button class="pbtn" onclick="analyzeHeaders()">ANALİZ ET</button>
+    <div id="hdrOut"></div>
+  </div>
+
+  <!-- ===== PAROLA ===== -->
+  <div id="pane-pwd" class="pane hidden">
+    <h2>PAROLA SIZINTI KONTROLÜ</h2>
+    <p class="help">Parolanın SHA-1 özetinin yalnızca ilk 5 karakteri sunucuya gönderilir; parolanın kendisi hiçbir yere gitmez ve kaydedilmez. Gerçek parolalarını bu tür araçlara yazarken dikkatli ol.</p>
+    <input class="pin" id="pwdIn" type="password" autocomplete="off" placeholder="Kontrol edilecek parola"
+      onkeydown="if(event.key==='Enter')checkPwd()">
+    <button class="pbtn" onclick="checkPwd()">KONTROL ET</button>
+    <div id="pwdOut"></div>
+  </div>
+
+  <footer>
+    NEXUS OSINT · Yalnızca eğitim, güvenlik araştırması ve kendi varlıkların için.<br>
+    Hudson Rock · XposedOrNot · LeakCheck · Gravatar · Google DNS · RDAP · crt.sh · Wayback · ipwho.is · libphonenumber · japi.rest · Pwned Passwords
+  </footer>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const qEl=$("q"),typeEl=$("type"),barEl=$("bar"),resEl=$("results"),btn=$("btn"),timerEl=$("timer"),logEl=$("log");
+const E=encodeURIComponent;
+const esc=s=>String(s??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ---------- Vurgu rengi ---------- */
+const PALETTE=[["#ffffff","Beyaz"],["#22d3ee","Cyan"],["#a78bfa","Mor"],["#34d399","Yeşil"],["#fb7185","Kırmızı"],["#fbbf24","Amber"]];
+let accRGB=[255,255,255];
+function hexToRGB(h){const n=parseInt(h.slice(1),16);return[(n>>16)&255,(n>>8)&255,n&255]}
+function setAccent(h){
+  accRGB=hexToRGB(h);
+  document.documentElement.style.setProperty("--acc",h);
+  document.documentElement.style.setProperty("--acc-rgb",accRGB.join(","));
+  try{localStorage.setItem("nexus_acc",h)}catch(e){}
+  document.querySelectorAll(".accents button").forEach(b=>b.classList.toggle("on",b.dataset.c===h));
+}
+(function(){
+  const box=$("accents");
+  PALETTE.forEach(([c,n])=>{
+    const b=document.createElement("button");
+    b.style.background=c;b.style.color=c;b.dataset.c=c;b.title=n;
+    b.onclick=()=>setAccent(c);
+    box.appendChild(b);
+  });
+  let saved="#ffffff";
+  try{saved=localStorage.getItem("nexus_acc")||"#ffffff"}catch(e){}
+  setAccent(saved);
+})();
+
+/* ---------- Sekmeler ---------- */
+function showTab(name){
+  ["scan","bulk","hdr","pwd"].forEach(n=>{
+    $("pane-"+n).classList.toggle("hidden",n!==name);
+    $("tab-"+n).classList.toggle("on",n===name);
+  });
+}
+
+/* ---------- Yardımcılar ---------- */
+function detectType(v){
+  if(!v)return "—";
+  if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))return "EMAIL";
+  if(/^\d{17,20}$/.test(v))return "DISCORD ID";
+  if(/^(?:\d{1,3}\.){3}\d{1,3}$/.test(v)||/^[0-9a-f:]+:[0-9a-f:]+$/i.test(v))return "IP";
+  if(/^\+?[0-9\s\-()]{7,20}$/.test(v))return "TELEFON";
+  if(/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(v))return "DOMAIN";
+  return "KULLANICI ADI";
+}
+function detect(){
+  const t=detectType(qEl.value.trim());
+  typeEl.textContent=t;
+  return t;
+}
+
+const cell=(k,v,i=0)=>`<div class="cell" title="Kopyalamak için tıkla" style="animation-delay:${i*35}ms"><small>${esc(k)}</small><div>${esc(v)}</div></div>`;
+const chips=arr=>arr&&arr.length?`<div class="chips">${arr.slice(0,60).map((x,i)=>`<span class="chip" style="animation-delay:${i*20}ms">${esc(typeof x==="object"?JSON.stringify(x):x)}</span>`).join("")}</div>`:"";
+const lkChips=arr=>arr&&arr.length?`<div class="chips">${arr.map((x,i)=>`<span class="chip lk" data-q="${esc(x)}" title="Tara" style="animation-delay:${Math.min(i,30)*25}ms">${esc(x)} ›</span>`).join("")}</div>`:"";
+const raw=d=>`<details><summary>HAM VERİ</summary><pre>${esc(JSON.stringify(d,null,2))}</pre></details>`;
+const block=(title,inner)=>`<section class="block"><h3>${esc(title)}</h3>${inner}</section>`;
+const errBlock=(title,msg)=>block(title,`<div class="bad">${esc(msg)}</div>`);
+const day=s=>s?String(s).slice(0,10):"—";
+
+function add(html){resEl.insertAdjacentHTML("beforeend",html)}
+
+let toastT;
+function toast(msg){
+  const t=$("toast");
+  t.textContent=msg;t.classList.add("on");
+  clearTimeout(toastT);
+  toastT=setTimeout(()=>t.classList.remove("on"),1600);
+}
+
+document.addEventListener("click",e=>{
+  const l=e.target.closest(".lk");
+  if(l){
+    qEl.value=l.dataset.q;
+    detect();
+    showTab("scan");
+    window.scrollTo({top:0,behavior:"smooth"});
+    run();
+    return;
+  }
+  const c=e.target.closest(".cell");
+  if(!c)return;
+  if(!(resEl.contains(c)||$("hdrOut").contains(c)))return;
+  const txt=c.querySelector("div").innerText;
+  navigator.clipboard.writeText(txt).then(()=>toast("KOPYALANDI ✓")).catch(()=>toast("KOPYALANAMADI"));
+});
+
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){
+    e.preventDefault();showTab("scan");qEl.focus();qEl.select();
+  }
+});
+
+/* ---------- Son aramalar ---------- */
+function getRecent(){try{return JSON.parse(localStorage.getItem("nexus_recent")||"[]")}catch(e){return[]}}
+function saveRecent(v){
+  let r=getRecent().filter(x=>x!==v);
+  r.unshift(v);r=r.slice(0,8);
+  try{localStorage.setItem("nexus_recent",JSON.stringify(r))}catch(e){}
+  renderRecent();
+}
+function renderRecent(){
+  const r=getRecent(),el=$("recent");
+  if(!r.length){el.innerHTML="";return}
+  el.innerHTML=r.map(x=>`<span class="rchip" data-v="${esc(x)}">${esc(x.length>28?x.slice(0,28)+"…":x)}</span>`).join("")+`<span class="rclear" id="rclear">TEMİZLE</span>`;
+  el.querySelectorAll(".rchip").forEach(c=>c.onclick=()=>{qEl.value=c.dataset.v;detect();run()});
+  $("rclear").onclick=()=>{try{localStorage.removeItem("nexus_recent")}catch(e){}renderRecent()};
+}
+
+/* ---------- API ve modüller ---------- */
+let report={query:"",type:"",date:"",results:{}};
+
+async function api(url){
+  const r=await fetch(url);
+  let d=null;
+  try{d=await r.json()}catch(e){}
+  if(!r.ok||!d)throw new Error((d&&(d.error||d.message))||`HTTP ${r.status}`);
+  report.results[url.split("?")[0].replace("/api/","")]=d;
+  return d;
+}
+
+function imgExists(url){
+  return new Promise(res=>{
+    const i=new Image();
+    const t=setTimeout(()=>res(false),6000);
+    i.onload=()=>{clearTimeout(t);res(true)};
+    i.onerror=()=>{clearTimeout(t);res(false)};
+    i.src=url;
+  });
+}
+
+async function modHudson(kind,value){
+  try{
+    const d=await api(`/api/${kind}?${kind}=${E(value)}`);
+    const x=d.data||{};
+    let g="",i=0;
+    g+=cell("Durum",d.message||"Sonuç alındı",i++);
+    if(d.total!==undefined)g+=cell("Toplam kayıt",d.total,i++);
+    if(d.totalStealers!==undefined)g+=cell("Toplam stealer",d.totalStealers,i++);
+    if(d.employees!==undefined)g+=cell("Çalışan",d.employees,i++);
+    if(d.users!==undefined)g+=cell("Kullanıcı",d.users,i++);
+    if(d.third_parties!==undefined)g+=cell("Üçüncü taraf",d.third_parties,i++);
+    let extra="";
+    for(const [k,v] of Object.entries(x)){
+      if(Array.isArray(v)&&v.length)extra+=`<div class="sub">${esc(k.toUpperCase())} (${v.length})</div>${chips(v)}`;
+    }
+    return block("HUDSON ROCK",`<div class="grid">${g}</div>${extra}${raw(d)}`);
+  }catch(e){return errBlock("HUDSON ROCK",e.message)}
+}
+
+async function modPhone(phone){
+  try{
+    const d=await api(`/api/phoneinfo?phone=${E(phone)}`);
+    const rows=[
+      ["Geçerli",d.valid?"Evet":"Hayır"],["Uluslararası",d.international],["E.164",d.e164],
+      ["Ulusal",d.national],["Ülke kodu","+"+d.country_code],["Bölge",d.region],
+      ["Konum",d.location],["Taşıyıcı",d.carrier],["Hat tipi",d.type],
+      ["Saat dilimi",(d.timezones||[]).join(", ")]
+    ];
+    return block("TELEFON ANALİZİ",`<div class="grid">${rows.map(([k,v],i)=>cell(k,v,i)).join("")}</div>${raw(d)}`);
+  }catch(e){return errBlock("TELEFON ANALİZİ",e.message)}
+}
+
+async function modXon(email){
+  try{
+    const d=await api(`/api/breach?email=${E(email)}`);
+    if(d.Error==="Not found"||d.error==="Not found")
+      return block("XPOSEDORNOT",`<div class="ok">Bilinen sızıntıda bulunamadı.</div>`);
+    const b=(d.breaches&&d.breaches[0])||[];
+    return block("XPOSEDORNOT",`<div class="grid">${cell("Sızıntı sayısı",b.length)}</div>${chips(b)}${raw(d)}`);
+  }catch(e){
+    if(/404|not found/i.test(e.message))return block("XPOSEDORNOT",`<div class="ok">Bilinen sızıntıda bulunamadı.</div>`);
+    return errBlock("XPOSEDORNOT",e.message);
+  }
+}
+
+async function modLeak(q){
+  try{
+    const d=await api(`/api/leakcheck?query=${E(q)}`);
+    if(!d.success)throw new Error("Sorgu başarısız");
+    const src=(d.sources||[]).map(s=>s.name+(s.date?` · ${s.date}`:""));
+    return block("LEAKCHECK",
+      `<div class="grid">${cell("Kayıt",d.found??0)}${cell("Veri türleri",(d.fields||[]).join(", ")||"—",1)}</div>
+       ${src.length?`<div class="sub">KAYNAKLAR (${src.length})</div>${chips(src)}`:""}${raw(d)}`);
+  }catch(e){return errBlock("LEAKCHECK",e.message)}
+}
+
+async function modGravatar(email){
+  try{
+    const d=await api(`/api/gravatar?email=${E(email)}`);
+    const imgUrl=d.url+"&s=200";
+    const ok=await imgExists(imgUrl);
+    if(!ok)return block("GRAVATAR",`<div class="muted">Bu e-posta için Gravatar profili bulunamadı (ya da Gravatar'a erişilemedi).</div>${raw(d)}`);
+    return block("GRAVATAR",`
+      <div class="profile">
+        <img class="avatar" src="${esc(imgUrl)}" alt="gravatar">
+        <div>
+          <div class="name">Gravatar profili var</div>
+          <div class="handle">Hash: ${esc(d.hash)}</div>
+          <div class="handle"><a href="https://gravatar.com/${esc(d.hash)}" target="_blank" rel="noopener noreferrer">Profili aç ↗</a></div>
+        </div>
+      </div>${raw(d)}`);
+  }catch(e){return errBlock("GRAVATAR",e.message)}
+}
+
+async function modDNS(domain){
+  try{
+    const d=await api(`/api/dns?domain=${E(domain)}`);
+    if(d.Status===3)return block("DNS KAYITLARI",`<div class="bad">Domain çözümlenemedi (NXDOMAIN).</div>${raw(d)}`);
+    const ans=d.Answer||[];
+    const ips=[...new Set(ans.filter(a=>a.type===1).map(a=>a.data))];
+    const cname=ans.filter(a=>a.type===5).map(a=>a.data);
+    if(!ans.length)return block("DNS KAYITLARI",`<div class="muted">A kaydı bulunamadı.</div>${raw(d)}`);
+    let html=`<div class="grid">${cell("A kaydı sayısı",ips.length)}${cell("CNAME",cname.join(", ")||"Yok",1)}${cell("TTL",ans[0].TTL??"—",2)}</div>`;
+    if(ips.length)html+=`<div class="sub">IP ADRESLERİ · TIKLA VE TARA</div>${lkChips(ips)}`;
+    html+=raw(d);
+    return block("DNS KAYITLARI",html);
+  }catch(e){return errBlock("DNS KAYITLARI",e.message)}
+}
+
+async function modRDAP(domain){
+  try{
+    const d=await api(`/api/rdap?domain=${E(domain)}`);
+    const rows=[
+      ["Domain",d.domain],["Kayıt şirketi",d.registrar],["Oluşturulma",day(d.created)],
+      ["Bitiş",day(d.expires)],["Güncelleme",day(d.updated)],
+      ["Domain yaşı",d.age_days!=null?`${d.age_days} gün`:"—"],["Durum",(d.status||[]).join(", ")||"—"]
+    ];
+    let html=`<div class="grid">${rows.map(([k,v],i)=>cell(k,v,i)).join("")}</div>`;
+    if(d.age_days!=null&&d.age_days<90)
+      html+=`<div class="warn">⚠ Domain 90 günden yeni. Yeni açılan domainler phishing ve dolandırıcılıkta sık kullanılır.</div>`;
+    if(d.nameservers&&d.nameservers.length)html+=`<div class="sub">NAME SERVER</div>${chips(d.nameservers)}`;
+    return block("RDAP / WHOIS",html+raw(d));
+  }catch(e){return errBlock("RDAP / WHOIS",e.message)}
+}
+
+async function modSubs(domain){
+  try{
+    const d=await api(`/api/subdomains?domain=${E(domain)}`);
+    const list=d.subdomains||[];
+    if(!list.length)return block("ALT ALAN ADLARI",`<div class="muted">Sertifika kayıtlarında alt alan adı bulunamadı.</div>`);
+    const shown=list.slice(0,80);
+    return block("ALT ALAN ADLARI",
+      `<div class="grid">${cell("Toplam",d.count)}${cell("Gösterilen",shown.length,1)}</div>
+       <div class="sub">TIKLA VE TARA</div>${lkChips(shown)}
+       <div class="qnote">Kaynak: crt.sh sertifika şeffaflığı kayıtları. Liste eksik olabilir.</div>${raw(d)}`);
+  }catch(e){return errBlock("ALT ALAN ADLARI",e.message)}
+}
+
+async function modWayback(domain){
+  try{
+    const d=await api(`/api/wayback?domain=${E(domain)}`);
+    if(!d.available)return block("WAYBACK MACHINE",`<div class="muted">Arşiv kaydı bulunamadı.</div>`);
+    const fmt=s=>s&&s.timestamp?`${s.timestamp.slice(0,4)}-${s.timestamp.slice(4,6)}-${s.timestamp.slice(6,8)}`:"—";
+    const a=s=>s&&s.url?`<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">${esc(fmt(s))} ↗</a>`:"—";
+    return block("WAYBACK MACHINE",
+      `<div class="grid">${cell("İlk kayıt",fmt(d.first))}${cell("Son kayıt",fmt(d.last),1)}</div>
+       <div class="chips"><span class="chip">İlk: ${a(d.first)}</span><span class="chip">Son: ${a(d.last)}</span></div>`);
+  }catch(e){return errBlock("WAYBACK MACHINE",e.message)}
+}
+
+async function modMail(domain){
+  try{
+    const d=await api(`/api/mailrecords?domain=${E(domain)}`);
+    let html=`<div class="grid">
+      ${cell("MX kaydı",d.mx&&d.mx.length?d.mx.length:"Yok")}
+      ${cell("SPF",d.spf?"Var":"Yok",1)}
+      ${cell("DMARC",d.dmarc?"Var":"Yok",2)}</div>`;
+    if(d.mx&&d.mx.length)html+=`<div class="sub">MX</div>${chips(d.mx)}`;
+    if(d.spf)html+=`<div class="sub">SPF</div>${chips([d.spf])}`;
+    if(d.dmarc)html+=`<div class="sub">DMARC</div>${chips([d.dmarc])}`;
+    if(!d.mx||!d.mx.length)html+=`<div class="warn">Bu domain e-posta alamıyor görünüyor (MX yok).</div>`;
+    else if(!d.spf||!d.dmarc)html+=`<div class="warn">SPF veya DMARC eksik; domain adına sahte e-posta gönderilmesi kolaylaşabilir.</div>`;
+    return block(`MAIL KAYITLARI · ${domain}`,html+raw(d));
+  }catch(e){return errBlock("MAIL KAYITLARI",e.message)}
+}
+
+async function modIP(ip){
+  try{
+    const d=await api(`/api/ip?ip=${E(ip)}`);
+    const rows=[["IP",d.ip],["Şehir",d.city],["Bölge",d.region],["Ülke",`${d.country_name||"—"} (${d.country_code||"—"})`],
+      ["Posta kodu",d.postal],["Koordinat",`${d.latitude??"—"}, ${d.longitude??"—"}`],["Saat dilimi",d.timezone],
+      ["ASN",d.asn],["Organizasyon",d.org],["Hostname",d.hostname]];
+    return block("IP İSTİHBARATI",`<div class="grid">${rows.map(([k,v],i)=>cell(k,v,i)).join("")}</div>${raw(d)}`);
+  }catch(e){return errBlock("IP İSTİHBARATI",e.message)}
+}
+
+async function modDiscord(id){
+  try{
+    const d=await api(`/api/discord?id=${E(id)}`);
+    const p=d.profile||{};
+    let html="";
+    if(p.banner_url)html+=`<img class="banner" src="${esc(p.banner_url)}" alt="banner">`;
+    if(p.username||p.global_name){
+      const defAv=`https://cdn.discordapp.com/embed/avatars/${Number((BigInt(id)>>22n)%6n)}.png`;
+      html+=`
+        <div class="profile">
+          <img class="avatar" src="${esc(p.avatar_url||defAv)}" alt="avatar">
+          <div>
+            <div class="name">${esc(p.global_name||p.username)}</div>
+            <div class="handle">@${esc(p.username)}${p.discriminator&&p.discriminator!=="0"?"#"+esc(p.discriminator):""}${p.bot?" · BOT":""}</div>
+          </div>
+        </div>`;
+    }
+    const rows=[
+      ["ID",d.id],["Hesap oluşturma",d.created_at],
+      ["Hesap yaşı",d.age_years!==null?`${d.age_years} yıl (${d.age_days} gün)`:"—"],
+      ["Kullanıcı adı",p.username||"—"],["Görünen ad",p.global_name||"—"],
+      ["Nitro",p.nitro_type||"Yok"],["Vurgu rengi",p.accent_color||"—"],
+      ["Hesap türü",p.bot?"Bot":"Kullanıcı"]
+    ];
+    html+=`<div class="grid">${rows.map(([k,v],i)=>cell(k,v,i)).join("")}</div>`;
+    if(p.badges&&p.badges.length)html+=`<div class="sub">ROZETLER</div>${chips(p.badges)}`;
+    html+=raw(d);
+    return block("DISCORD İSTİHBARATI",html);
+  }catch(e){return errBlock("DISCORD İSTİHBARATI",e.message)}
+}
+
+/* ---------- Hızlı bağlantılar ve ilişkili hedefler ---------- */
+function gq(s){return "https://www.google.com/search?q="+E(s)}
+
+function relatedTargets(t,v){
+  const out=[];
+  const r=report.results;
+  if(t==="EMAIL"){
+    const [local,dom]=v.split("@");
+    if(dom)out.push(dom);
+    if(local)out.push(local);
+  }
+  if(r.dns&&Array.isArray(r.dns.Answer))r.dns.Answer.filter(a=>a.type===1).forEach(a=>out.push(a.data));
+  if(r.discord&&r.discord.profile&&r.discord.profile.username)out.push(r.discord.profile.username);
+  if(r.ip&&r.ip.hostname)out.push(r.ip.hostname);
+  return [...new Set(out)].filter(x=>x&&x!==v);
+}
+
+function quickLinks(t,v){
+  const r=report.results;
+  let L=[];
+  if(t==="EMAIL"){
+    L=[
+      ["Google",gq(`"${v}"`)],
+      ["Bing","https://www.bing.com/search?q="+E(`"${v}"`)],
+      ["DuckDuckGo","https://duckduckgo.com/?q="+E(`"${v}"`)],
+      ["Have I Been Pwned","https://haveibeenpwned.com/"],
+      ["Pastebin dork",gq(`"${v}" site:pastebin.com`)],
+      ["GitHub commit","https://github.com/search?q="+E(v)+"&type=commits"],
+      ["Google (LinkedIn)",gq(`"${v}" site:linkedin.com`)]
+    ];
+  }else if(t==="KULLANICI ADI"){
+    L=[
+      ["Google",gq(`"${v}"`)],
+      ["Instagram","https://www.instagram.com/"+E(v)],
+      ["X / Twitter","https://x.com/"+E(v)],
+      ["TikTok","https://www.tiktok.com/@"+E(v)],
+      ["GitHub","https://github.com/"+E(v)],
+      ["Reddit","https://www.reddit.com/user/"+E(v)],
+      ["Twitch","https://www.twitch.tv/"+E(v)],
+      ["YouTube","https://www.youtube.com/@"+E(v)],
+      ["Telegram","https://t.me/"+E(v)],
+      ["Steam","https://steamcommunity.com/id/"+E(v)],
+      ["Pastebin dork",gq(`"${v}" site:pastebin.com`)]
+    ];
+  }else if(t==="TELEFON"){
+    const e164=(r.phoneinfo&&r.phoneinfo.e164)||v;
+    const digits=e164.replace(/\D/g,"");
+    L=[
+      ["Google",gq(`"${e164}"`)],
+      ["Google (ulusal)",gq(`"${(r.phoneinfo&&r.phoneinfo.national)||v}"`)],
+      ["WhatsApp","https://wa.me/"+digits],
+      ["Telegram","https://t.me/+"+digits]
+    ];
+  }else if(t==="DOMAIN"){
+    L=[
+      ["Wayback Machine","https://web.archive.org/web/*/"+E(v)],
+      ["crt.sh","https://crt.sh/?q="+E(v)],
+      ["VirusTotal","https://www.virustotal.com/gui/domain/"+E(v)],
+      ["urlscan","https://urlscan.io/search/#domain:"+E(v)],
+      ["Shodan","https://www.shodan.io/search?query=hostname:"+E(v)],
+      ["WHOIS","https://who.is/whois/"+E(v)],
+      ["Google site:",gq(`site:${v}`)]
+    ];
+  }else if(t==="IP"){
+    L=[
+      ["Shodan","https://www.shodan.io/host/"+E(v)],
+      ["Censys","https://search.censys.io/hosts/"+E(v)],
+      ["AbuseIPDB","https://www.abuseipdb.com/check/"+E(v)],
+      ["VirusTotal","https://www.virustotal.com/gui/ip-address/"+E(v)],
+      ["GreyNoise","https://viz.greynoise.io/ip/"+E(v)]
+    ];
+    if(r.ip&&typeof r.ip.latitude==="number")
+      L.push(["Google Maps",`https://www.google.com/maps?q=${r.ip.latitude},${r.ip.longitude}`]);
+  }else if(t==="DISCORD ID"){
+    L=[["Discord profili","https://discord.com/users/"+E(v)],["Google",gq(`"${v}"`)]];
+  }
+
+  const rel=relatedTargets(t,v);
+  let html="";
+  if(rel.length)html+=`<div class="sub">İLİŞKİLİ HEDEFLER · TIKLA VE TARA</div>${lkChips(rel.slice(0,40))}`;
+  if(L.length){
+    html+=`<div class="sub">DIŞ KAYNAKLAR</div><div class="chips">${L.map(([n,u])=>`<a class="chip ql" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(n)} ↗</a>`).join("")}</div>`;
+    html+=`<div class="qnote">Dış kaynak bağlantıları yeni sekmede açılır; bu sitenin sunucusuna istek atılmaz.</div>`;
+  }
+  return html?block("HIZLI BAĞLANTILAR",html):"";
+}
+
+/* ---------- Özet ve risk skoru ---------- */
+function riskScore(){
+  const r=report.results;
+  let stealers=0,breaches=0,leaks=0,any=false;
+  for(const key of ["email","username","phone"]){
+    const d=r[key];
+    if(!d)continue;
+    any=true;
+    stealers+=Number(d.total??d.totalStealers??0)||(Array.isArray(d.stealers)?d.stealers.length:0);
+  }
+  if(r.domain){any=true;stealers+=(Number(r.domain.employees)||0)+(Number(r.domain.users)||0)}
+  if(r.breach){any=true;breaches=((r.breach.breaches&&r.breach.breaches[0])||[]).length}
+  if(r.leakcheck&&r.leakcheck.success){any=true;leaks=Number(r.leakcheck.found)||0}
+  if(!any)return null;
+  const score=Math.min(100,Math.round(Math.min(stealers,3)*30+Math.min(breaches,10)*3+Math.min(leaks,10)*3));
+  return{score,stealers,breaches,leaks};
+}
+
+function summaryHTML(t,ok,fail,sec){
+  const useRisk=["EMAIL","KULLANICI ADI","TELEFON","DOMAIN"].includes(t);
+  const rk=useRisk?riskScore():null;
+  let gauge="",extra="";
+  if(rk){
+    const col=rk.score<25?"#34d399":rk.score<60?"#fbbf24":"#fb7185";
+    const lab=rk.score<25?"DÜŞÜK":rk.score<60?"ORTA":"YÜKSEK";
+    const dash=(rk.score/100*226.2).toFixed(1);
+    gauge=`<div class="gauge">
+      <svg viewBox="0 0 90 90" width="96" height="96">
+        <circle cx="45" cy="45" r="36" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="7"/>
+        <circle class="g-fg" cx="45" cy="45" r="36" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" transform="rotate(-90 45 45)" style="--v:${dash}"/>
+      </svg>
+      <div class="g-txt"><b style="color:${col}">${rk.score}</b><small>${lab}</small></div>
+    </div>`;
+    extra=chips([`Stealer: ${rk.stealers}`,`Sızıntı: ${rk.breaches}`,`LeakCheck: ${rk.leaks}`])
+      +`<div class="sum-note">Risk skoru, sızıntı verilerinden hesaplanan tahmini bir göstergedir.</div>`;
+  }
+  const ip=report.results.ip;
+  if(ip&&ip.city)extra+=chips([`${ip.city}, ${ip.country||""}`,ip.org||""].filter(Boolean));
+  const rd=report.results.rdap;
+  if(rd&&rd.age_days!=null)extra+=chips([`Domain yaşı: ${rd.age_days} gün`]);
+  return `<section class="block summary">
+    <div><h3>ÖZET</h3><div class="sum-line">${ok} kaynak başarılı · ${fail} hata · ${sec} sn</div>${extra}</div>
+    ${gauge}
+  </section>`;
+}
+
+/* ---------- Tarama ---------- */
+async function run(){
+  const v=qEl.value.trim();
+  const t=detect();
+  resEl.innerHTML="";
+  logEl.innerHTML="";
+  logEl.classList.add("hidden");
+  $("exportBar").classList.add("hidden");
+  gBg.clear();
+  $("gBg").classList.remove("focus");
+
+  if(!v){add(errBlock("HATA","Bir değer gir."));return}
+
+  saveRecent(v);
+  report={query:v,type:t,date:new Date().toISOString(),results:{}};
+
+  btn.disabled=true;
+  barEl.classList.add("on");
+  resEl.innerHTML=`<div class="skeleton"></div><div class="skeleton"></div>`;
+  gBg.setBoost(7);gLogo.setBoost(7);
+
+  const t0=performance.now();
+  const stamp=()=>`[${((performance.now()-t0)/1000).toFixed(1)}s]`;
+  const L=(msg,cls="")=>{
+    logEl.insertAdjacentHTML("beforeend",`<div class="ln ${cls}">${stamp()} ${esc(msg)}</div>`);
+    logEl.scrollTop=logEl.scrollHeight;
+  };
+
+  logEl.classList.remove("hidden");
+  L(`Hedef: ${v} · tür: ${t}`);
+
+  let defs=[];
+  if(t==="EMAIL"){
+    defs=[["Hudson Rock",()=>modHudson("email",v)],["XposedOrNot",()=>modXon(v)],["LeakCheck",()=>modLeak(v)],["Gravatar",()=>modGravatar(v)]];
+    const dom=v.split("@")[1];
+    if(dom)defs.push(["Mail kayıtları",()=>modMail(dom)]);
+  }
+  else if(t==="DISCORD ID")defs=[["Discord",()=>modDiscord(v)]];
+  else if(t==="IP")defs=[["IP istihbaratı",()=>modIP(v)]];
+  else if(t==="TELEFON")defs=[["Telefon analizi",()=>modPhone(v)],["Hudson Rock",()=>modHudson("phone",v)]];
+  else if(t==="DOMAIN")defs=[["Hudson Rock",()=>modHudson("domain",v)],["DNS",()=>modDNS(v)],["RDAP",()=>modRDAP(v)],["Mail kayıtları",()=>modMail(v)],["Wayback",()=>modWayback(v)],["Alt alan adları",()=>modSubs(v)]];
+  else defs=[["Hudson Rock",()=>modHudson("username",v)],["LeakCheck",()=>modLeak(v)]];
+
+  let first=true,ok=0,fail=0;
+
+  const wrapped=defs.map(([name,fn])=>{
+    L(`${name} sorgulanıyor…`);
+    return fn().then(html=>{
+      if(first){resEl.innerHTML="";first=false}
+      const failed=html.includes('class="bad"');
+      if(failed){fail++;L(`✗ ${name} hata verdi`,"bad")}
+      else{ok++;L(`✓ ${name} tamamlandı`,"ok")}
+      add(html);
+    });
+  });
+
+  await Promise.all(wrapped);
+
+  gBg.setBoost(1);gLogo.setBoost(1);
+  barEl.classList.remove("on");
+  btn.disabled=false;
+
+  const sec=((performance.now()-t0)/1000).toFixed(1);
+  timerEl.textContent=`${sec} sn`;
+  L(`Tarama bitti (${sec} sn)`,"ok");
+
+  resEl.insertAdjacentHTML("afterbegin",summaryHTML(t,ok,fail,sec));
+  add(quickLinks(t,v));
+
+  const ip=report.results.ip;
+  if(ip&&typeof ip.latitude==="number"&&typeof ip.longitude==="number"){
+    $("gBg").classList.add("focus");
+    gBg.locate(ip.latitude,ip.longitude,`${ip.city||"?"}, ${ip.country_code||ip.country||""}`);
+    L(`Konum globe üzerinde işaretlendi: ${ip.city||"?"}, ${ip.country||""}`,"ok");
+  }
+
+  await locateExtras(t);
+
+  if(Object.keys(report.results).length)$("exportBar").classList.remove("hidden");
+}
+
+/* ---------- Dışa aktarma ---------- */
+function fileName(ext){
+  const safe=report.query.replace(/[^a-z0-9@._+-]/gi,"_").slice(0,40)||"rapor";
+  return `nexus-${safe}-${new Date().toISOString().slice(0,10)}.${ext}`;
+}
+function saveFile(content,name,mime){
+  const blob=new Blob([content],{type:mime});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function downloadJSON(){saveFile(JSON.stringify(report,null,2),fileName("json"),"application/json")}
+function downloadTXT(){
+  const text=`NEXUS OSINT RAPORU\nSorgu: ${report.query}\nTür: ${report.type}\nTarih: ${report.date}\n\n`+resEl.innerText;
+  saveFile(text,fileName("txt"),"text/plain");
+}
+async function copyJSON(el){
+  try{await navigator.clipboard.writeText(JSON.stringify(report,null,2));el.textContent="KOPYALANDI ✓"}
+  catch(e){el.textContent="KOPYALANAMADI"}
+  setTimeout(()=>el.textContent="KOPYALA",1500);
+}
+
+/* =====================================================
+   TOPLU TARAMA
+   ===================================================== */
+let bulkRows=[];
+const jf=async u=>{try{const r=await fetch(u);return await r.json()}catch(e){return null}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+async function bulkOne(v,t){
+  if(t==="EMAIL"){
+    const [a,b]=await Promise.all([jf(`/api/leakcheck?query=${E(v)}`),jf(`/api/breach?email=${E(v)}`)]);
+    const lc=a&&a.success?a.found:"?";
+    const xb=b&&b.breaches?(b.breaches[0]||[]).length:(b&&b.Error?0:"?");
+    return `LeakCheck: ${lc} · XposedOrNot: ${xb}`;
+  }
+  if(t==="IP"){
+    const d=await jf(`/api/ip?ip=${E(v)}`);
+    return d&&!d.error?`${d.city||"?"}, ${d.country||"?"} · ${d.org||"—"}`:"Sorgu başarısız";
+  }
+  if(t==="DOMAIN"){
+    const [a,b]=await Promise.all([jf(`/api/dns?domain=${E(v)}`),jf(`/api/rdap?domain=${E(v)}`)]);
+    const ips=a&&a.Answer?[...new Set(a.Answer.filter(x=>x.type===1).map(x=>x.data))].join(", "):"çözümlenemedi";
+    const age=b&&b.age_days!=null?`${b.age_days} gün`:"?";
+    return `A: ${ips||"yok"} · Yaş: ${age}`;
+  }
+  if(t==="TELEFON"){
+    const d=await jf(`/api/phoneinfo?phone=${E(v)}`);
+    return d&&!d.error?`${d.valid?"geçerli":"geçersiz"} · ${d.region||"?"} · ${d.carrier||"—"}`:"Sorgu başarısız";
+  }
+  if(t==="DISCORD ID"){
+    const d=await jf(`/api/discord?id=${E(v)}`);
+    return d&&!d.error?`@${(d.profile&&d.profile.username)||"?"} · oluşturma ${day(d.created_at)}`:"Sorgu başarısız";
+  }
+  const d=await jf(`/api/leakcheck?query=${E(v)}`);
+  return d&&d.success?`LeakCheck: ${d.found}`:"Sorgu başarısız";
+}
+
+async function bulkRun(){
+  const lines=[...new Set($("bulkIn").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))].slice(0,15);
+  if(!lines.length){toast("HEDEF GİR");return}
+  const body=$("bulkBody");
+  body.innerHTML="";bulkRows=[];
+  $("bulkBox").classList.remove("hidden");
+  $("bulkBtn").disabled=true;
+  for(const v of lines){
+    const t=detectType(v);
+    const tr=document.createElement("tr");
+    [v,t,"…"].forEach(x=>{const td=document.createElement("td");td.textContent=x;tr.appendChild(td)});
+    tr.onclick=()=>{qEl.value=v;detect();showTab("scan");run()};
+    body.appendChild(tr);
+    const s=await bulkOne(v,t);
+    tr.children[2].textContent=s;
+    bulkRows.push([v,t,s]);
+    await sleep(300);
+  }
+  $("bulkBtn").disabled=false;
+  toast("TOPLU TARAMA BİTTİ ✓");
+}
+
+function csvCell(x){
+  let s=String(x??"");
+  if(/^[=+\-@\t\r]/.test(s))s="'"+s;
+  return `"${s.replace(/"/g,'""')}"`;
+}
+function bulkCSV(){
+  if(!bulkRows.length){toast("ÖNCE TARA");return}
+  const csv=["Hedef,Tür,Özet",...bulkRows.map(r=>r.map(csvCell).join(","))].join("\n");
+  saveFile("\ufeff"+csv,`nexus-toplu-${new Date().toISOString().slice(0,10)}.csv`,"text/csv");
+}
+
+/* =====================================================
+   E-POSTA BAŞLIĞI ANALİZİ (tarayıcıda)
+   ===================================================== */
+function analyzeHeaders(){
+  const txt=$("hdrIn").value.trim();
+  const out=$("hdrOut");
+  if(!txt){out.innerHTML=errBlock("HATA","Başlıkları yapıştır.");return}
+
+  const unfolded=txt.replace(/\r?\n[ \t]+/g," ");
+  const H={};
+  unfolded.split(/\r?\n/).forEach(l=>{
+    const m=l.match(/^([A-Za-z0-9-]+):\s*(.*)$/);
+    if(m){const k=m[1].toLowerCase();(H[k]=H[k]||[]).push(m[2])}
+  });
+  const first=k=>(H[k]||[])[0]||"—";
+  const dom=s=>{const m=String(s).match(/@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/);return m?m[1].toLowerCase():null};
+  const isPriv=ip=>/^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(ip);
+  const validIP=ip=>ip.split(".").every(n=>+n<=255);
+
+  const ips=[];
+  [...(H["received"]||[]),...(H["x-originating-ip"]||[])].forEach(v=>{
+    (v.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g)||[]).forEach(ip=>{
+      if(validIP(ip)&&!isPriv(ip)&&!ips.includes(ip))ips.push(ip);
+    });
+  });
+
+  const auth=(H["authentication-results"]||[]).join(" ")+" "+(H["received-spf"]||[]).map(x=>"spf="+x.split(/\s/)[0]).join(" ");
+  const pick=re=>{const m=auth.match(re);return m?m[1].toLowerCase():"bulunamadı"};
+  const spf=pick(/spf=(\w+)/i),dkim=pick(/dkim=(\w+)/i),dmarc=pick(/dmarc=(\w+)/i);
+
+  const fromD=dom(first("from")),retD=dom(first("return-path")),repD=dom(first("reply-to"));
+  const warns=[];
+  if(fromD&&retD&&fromD!==retD)warns.push(`From (${fromD}) ile Return-Path (${retD}) domaini farklı.`);
+  if(fromD&&repD&&fromD!==repD)warns.push(`From (${fromD}) ile Reply-To (${repD}) domaini farklı.`);
+  [["SPF",spf],["DKIM",dkim],["DMARC",dmarc]].forEach(([n,s])=>{
+    if(s==="bulunamadı")warns.push(`${n} sonucu başlıkta bulunamadı.`);
+    else if(s!=="pass")warns.push(`${n} sonucu: ${s}.`);
+  });
+
+  const rows=[
+    ["Konu",first("subject")],["Kimden",first("from")],["Return-Path",first("return-path")],
+    ["Reply-To",first("reply-to")],["Kime",first("to")],["Tarih",first("date")],
+    ["Message-ID",first("message-id")],["SPF",spf],["DKIM",dkim],["DMARC",dmarc],
+    ["Received sayısı",(H["received"]||[]).length]
+  ];
+
+  let html=`<div class="grid">${rows.map(([k,v],i)=>cell(k,v,i)).join("")}</div>`;
+  if(warns.length)html+=warns.map(w=>`<div class="warn">⚠ ${esc(w)}</div>`).join("");
+  else html+=`<div class="sub">Belirgin bir uyarı bulunamadı.</div>`;
+  if(ips.length)html+=`<div class="sub">GENEL IP ADRESLERİ · TIKLA VE TARA</div>${lkChips(ips)}
+    <div class="qnote">Received zincirinde en alttaki IP genellikle e-postanın ilk çıktığı sunucudur. Sahte başlıklar bu bilgiyi bozabilir.</div>`;
+  else html+=`<div class="qnote">Başlıkta genel (public) IP adresi bulunamadı.</div>`;
+
+  out.innerHTML=block("BAŞLIK ANALİZİ",html);
+}
+
+/* =====================================================
+   PAROLA KONTROLÜ (k-anonymity)
+   ===================================================== */
+async function sha1hex(s){
+  const buf=await crypto.subtle.digest("SHA-1",new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("").toUpperCase();
+}
+async function checkPwd(){
+  const p=$("pwdIn").value;
+  const out=$("pwdOut");
+  if(!p){out.innerHTML=errBlock("HATA","Bir parola yaz.");return}
+  if(!(window.crypto&&crypto.subtle)){
+    out.innerHTML=errBlock("HATA","Bu özellik güvenli bağlantı (HTTPS) veya localhost gerektirir.");
+    return;
+  }
+  try{
+    const h=await sha1hex(p);
+    const prefix=h.slice(0,5),suffix=h.slice(5);
+    const r=await fetch(`/api/password?prefix=${prefix}`);
+    if(!r.ok)throw new Error(`HTTP ${r.status}`);
+    const text=await r.text();
+    let count=0;
+    for(const line of text.split(/\r?\n/)){
+      const [s,c]=line.trim().split(":");
+      if(s===suffix){count=parseInt(c,10)||0;break}
+    }
+    $("pwdIn").value="";
+    out.innerHTML=count>0
+      ?block("SONUÇ",`<div class="bad" style="font-size:18px">Bu parola sızıntılarda ${count.toLocaleString("tr-TR")} kez görülmüş.</div><div class="qnote">Bu parolayı kullanıyorsan hemen değiştir ve başka hesaplarda tekrar kullanma.</div>`)
+      :block("SONUÇ",`<div class="ok" style="font-size:18px">Bu parola bilinen sızıntı listelerinde bulunamadı.</div><div class="qnote">Bu, parolanın güçlü olduğu anlamına gelmez; yalnızca listede olmadığını gösterir.</div>`);
+  }catch(e){
+    out.innerHTML=errBlock("HATA",e.message);
+  }
+}
+
+/* =====================================================
+   GLOBE MODÜLÜ
+   ===================================================== */
+const LAND_POLYS=[
+ [[-168,66],[-160,71],[-140,70],[-125,70],[-95,72],[-82,69],[-80,63],[-94,59],[-90,52],[-80,52],[-78,62],[-68,60],[-62,56],[-56,52],[-66,45],[-70,42],[-76,37],[-81,31],[-80,25],[-83,29],[-90,30],[-97,27],[-97,21],[-90,21],[-87,21],[-88,16],[-83,10],[-79,9],[-83,8],[-86,12],[-92,15],[-105,20],[-110,24],[-112,30],[-115,30],[-117,33],[-121,35],[-124,40],[-124,48],[-130,54],[-138,59],[-150,60],[-158,57],[-165,60],[-166,64]],
+ [[-80,9],[-72,12],[-62,10],[-52,5],[-50,0],[-44,-2],[-35,-6],[-39,-14],[-41,-22],[-48,-26],[-54,-34],[-58,-38],[-65,-42],[-68,-50],[-69,-55],[-74,-52],[-74,-40],[-71,-30],[-70,-18],[-76,-14],[-81,-5],[-80,0],[-77,6]],
+ [[-9,37],[-9,43],[-2,43.5],[-4,48],[2,51],[8,54],[9,57],[11,59],[5,59],[5,62],[14,67],[20,70],[28,71],[40,67],[44,68],[60,69],[70,73],[90,76],[110,77],[130,72],[150,71],[170,70],[178,66],[165,60],[160,62],[156,51],[142,54],[140,48],[132,43],[129,35],[126,38],[122,40],[118,38],[122,31],[120,24],[110,20],[108,15],[109,11],[105,9],[100,13],[100,7],[103,1],[98,8],[98,16],[94,17],[91,22],[87,21],[80,15],[78,8],[73,17],[72,21],[67,24],[62,25],[57,26],[57,22],[52,16],[43,13],[38,21],[35,28],[34,31],[36,36],[30,36],[27,37],[26,40],[23,40],[21,38],[19,41],[14,45],[12,44],[16,41],[18,40],[16,38],[12,42],[9,44],[3,43],[0,39],[-2,37],[-5,36]],
+ [[-17,21],[-10,30],[-6,36],[10,37],[11,33],[20,31],[32,31],[34,28],[38,20],[43,12],[51,12],[48,5],[40,-3],[40,-15],[35,-24],[32,-29],[27,-34],[20,-35],[18,-32],[12,-18],[13,-8],[9,-1],[9,4],[5,6],[-4,5],[-8,4],[-13,8],[-17,14]],
+ [[114,-22],[122,-18],[130,-12],[137,-12],[141,-17],[146,-19],[153,-26],[150,-37],[141,-38],[135,-34],[130,-32],[115,-34],[113,-26]],
+ [[-55,60],[-45,60],[-20,70],[-20,80],[-60,82],[-70,78],[-55,70]],
+ [[-5,50],[1,51],[2,53],[-2,57],[-5,58],[-6,56],[-3,54],[-5,52]],
+ [[130,32],[135,34],[140,36],[142,40],[141,45],[144,43],[140,41],[138,37],[132,34]],
+ [[109,1],[117,7],[119,1],[116,-4],[110,-3]],
+ [[95,5],[104,-2],[106,-6],[100,-1]],
+ [[44,-25],[50,-15],[49,-12],[44,-17]],
+ [[-24,64],[-14,65],[-14,63.5],[-22,63.5]]
+];
+function inPoly(x,y,p){
+  let c=false;
+  for(let i=0,j=p.length-1;i<p.length;j=i++){
+    const [xi,yi]=p[i],[xj,yj]=p[j];
+    if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c;
+  }
+  return c;
+}
+const GLAND=(()=>{
+  const out=[],D=Math.PI/180,s=2.6;
+  for(let lat=-84;lat<=84;lat+=s){
+    const step=s/Math.max(.25,Math.cos(lat*D));
+    for(let lon=-180;lon<180;lon+=step){
+      if(LAND_POLYS.some(p=>inPoly(lon,lat,p))){
+        const la=lat*D,lo=lon*D;
+        out.push({la,lo,sl:Math.sin(la),cl:Math.cos(la)});
+      }
+    }
+  }
+  return out;
+})();
+
+class Globe{
+  constructor(cv,o={}){
+    this.cv=cv;this.o=o;this.ctx=cv.getContext("2d");
+    this.lon0=.5;this.lat0=.35;this.vel=0;this.boost=1;this.t=0;
+    this.markers=[];this.target=null;this.dragging=false;
+    this.size();
+    addEventListener("resize",()=>this.size());
+    if(o.drag)this.bindDrag();
+    requestAnimationFrame(()=>this.frame());
+  }
+  size(){
+    const r=this.cv.getBoundingClientRect();
+    const d=Math.min(devicePixelRatio||1,2);
+    this.w=r.width||300;this.h=r.height||300;
+    this.cv.width=this.w*d;this.cv.height=this.h*d;
+    this.ctx.setTransform(d,0,0,d,0,0);
+  }
+  bindDrag(){
+    let lx=0,ly=0;
+    addEventListener("pointerdown",e=>{
+      if(e.target!==document.body&&e.target!==document.documentElement)return;
+      this.dragging=true;this.target=null;lx=e.clientX;ly=e.clientY;
+    });
+    addEventListener("pointermove",e=>{
+      if(!this.dragging)return;
+      const R=Math.min(this.w,this.h)/2*.9;
+      const dx=e.clientX-lx,dy=e.clientY-ly;
+      lx=e.clientX;ly=e.clientY;
+      this.lon0-=dx/R;
+      this.lat0=Math.max(-1.2,Math.min(1.2,this.lat0+dy/R));
+      this.vel=-dx/R*.3;
+    });
+    addEventListener("pointerup",()=>{this.dragging=false});
+  }
+  setBoost(n){this.boost=n}
+  clear(){this.markers.forEach(m=>m.cur=false);this.target=null}
+  locate(lat,lon,label){
+    const D=Math.PI/180;
+    this.markers.push({la:lat*D,lo:lon*D,label,cur:true});
+    if(this.markers.length>12)this.markers.shift();
+    this.target={la:lat*D,lo:lon*D};
+  }
+  proj(la,lo,k=1){
+    const cl=Math.cos(la),sl=Math.sin(la),dl=lo-this.lon0;
+    const c0=Math.cos(this.lat0),s0=Math.sin(this.lat0);
+    return{
+      x:cl*Math.sin(dl)*k,
+      y:(c0*sl-s0*cl*Math.cos(dl))*k,
+      z:s0*sl+c0*cl*Math.cos(dl)
+    };
+  }
+  frame(){
+    requestAnimationFrame(()=>this.frame());
+    if(document.hidden)return;
+    this.t+=.016;
+    if(!this.dragging){
+      if(this.target){
+        let dl=this.target.lo-this.lon0;
+        dl=Math.atan2(Math.sin(dl),Math.cos(dl));
+        this.lon0+=dl*.06;
+        this.lat0+=(Math.max(-.9,Math.min(.9,this.target.la))-this.lat0)*.06;
+      }else{
+        this.lon0+=.0025*this.boost+this.vel;
+        this.vel*=.95;
+      }
+    }
+    this.draw();
+  }
+  draw(){
+    const c=this.ctx,w=this.w,h=this.h,cx=w/2,cy=h/2,R=Math.min(w,h)/2*.9;
+    const rgb=accRGB.join(",");
+    c.clearRect(0,0,w,h);
+
+    const g=c.createRadialGradient(cx,cy,R*.9,cx,cy,R*1.15);
+    g.addColorStop(0,`rgba(${rgb},.28)`);g.addColorStop(1,`rgba(${rgb},0)`);
+    c.fillStyle=g;c.beginPath();c.arc(cx,cy,R*1.15,0,7);c.fill();
+
+    c.fillStyle=`rgba(${rgb},.04)`;
+    c.beginPath();c.arc(cx,cy,R,0,7);c.fill();
+    c.strokeStyle=`rgba(${rgb},.4)`;c.lineWidth=1;c.stroke();
+
+    c.fillStyle=`rgb(${rgb})`;
+    const ds=Math.max(1.2,R/140),c0=Math.cos(this.lat0),s0=Math.sin(this.lat0);
+    for(const p of GLAND){
+      const dl=p.lo-this.lon0,cd=Math.cos(dl);
+      const z=s0*p.sl+c0*p.cl*cd;
+      if(z<=0)continue;
+      c.globalAlpha=.12+.7*z;
+      c.fillRect(cx+R*p.cl*Math.sin(dl),cy-R*(c0*p.sl-s0*p.cl*cd),ds,ds);
+    }
+    c.globalAlpha=1;
+
+    if(this.boost>2){
+      c.save();
+      c.beginPath();c.arc(cx,cy,R,0,7);c.clip();
+      if(c.createConicGradient){
+        const cg=c.createConicGradient(this.t*3,cx,cy);
+        cg.addColorStop(0,`rgba(${rgb},.4)`);
+        cg.addColorStop(.12,`rgba(${rgb},0)`);
+        cg.addColorStop(1,`rgba(${rgb},0)`);
+        c.fillStyle=cg;c.fillRect(0,0,w,h);
+      }
+      c.restore();
+    }
+
+    if(!this.o.markers)return;
+    const cur=this.markers.filter(m=>m.cur);
+    for(let i=1;i<cur.length;i++)this.arc(cur[i-1],cur[i],cx,cy,R,rgb);
+
+    for(const m of this.markers){
+      const p=this.proj(m.la,m.lo);
+      if(p.z<=0)continue;
+      const sx=cx+R*p.x,sy=cy-R*p.y;
+      c.globalAlpha=m.cur?1:.3;
+      c.fillStyle=`rgb(${rgb})`;
+      c.beginPath();c.arc(sx,sy,3.5,0,7);c.fill();
+      if(m.cur){
+        const ph=(this.t*.8)%1;
+        c.strokeStyle=`rgba(${rgb},${1-ph})`;
+        c.beginPath();c.arc(sx,sy,4+ph*22,0,7);c.stroke();
+        if(m.label){
+          c.font="600 12px Inter,Segoe UI,sans-serif";
+          c.fillStyle="#fff";c.textAlign="left";
+          c.fillText(m.label,sx+10,sy-8);
+        }
+      }
+      c.globalAlpha=1;
+    }
+  }
+  arc(a,b,cx,cy,R,rgb){
+    const c=this.ctx;
+    const v=m=>[Math.cos(m.la)*Math.sin(m.lo),Math.sin(m.la),Math.cos(m.la)*Math.cos(m.lo)];
+    const A=v(a),B=v(b);
+    c.strokeStyle=`rgba(${rgb},.8)`;c.lineWidth=1.5;
+    c.beginPath();
+    let started=false;
+    for(let i=0;i<=40;i++){
+      const t=i/40;
+      let q=[A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,A[2]+(B[2]-A[2])*t];
+      const l=Math.hypot(...q)||1;q=q.map(x=>x/l);
+      const p=this.proj(Math.asin(q[1]),Math.atan2(q[0],q[2]),1+Math.sin(Math.PI*t)*.25);
+      if(p.z<=0){started=false;continue}
+      const sx=cx+R*p.x,sy=cy-R*p.y;
+      if(!started){c.moveTo(sx,sy);started=true}else c.lineTo(sx,sy);
+    }
+    c.stroke();
+  }
+}
+
+const gBg=new Globe($("gBg"),{markers:true,drag:true});
+const gLogo=new Globe($("gLogo"),{});
+
+/* ---------- Arka plan parçacıkları ---------- */
+(function(){
+  const cv=$("gPart"),c=cv.getContext("2d");
+  let w,h,pts=[];
+  function size(){
+    w=cv.width=innerWidth;h=cv.height=innerHeight;
+    pts=Array.from({length:Math.min(90,Math.round(w*h/20000))},()=>({x:Math.random()*w,y:Math.random()*h,vx:(Math.random()-.5)*.25,vy:(Math.random()-.5)*.25}));
+  }
+  size();addEventListener("resize",size);
+  (function loop(){
+    requestAnimationFrame(loop);
+    if(document.hidden)return;
+    c.clearRect(0,0,w,h);
+    const rgb=accRGB.join(",");
+    for(const p of pts){
+      p.x=(p.x+p.vx+w)%w;p.y=(p.y+p.vy+h)%h;
+      c.fillStyle=`rgba(${rgb},.5)`;c.fillRect(p.x,p.y,1.5,1.5);
+    }
+    for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){
+      const d=Math.hypot(pts[i].x-pts[j].x,pts[i].y-pts[j].y);
+      if(d<110){
+        c.strokeStyle=`rgba(${rgb},${.12*(1-d/110)})`;
+        c.beginPath();c.moveTo(pts[i].x,pts[i].y);c.lineTo(pts[j].x,pts[j].y);c.stroke();
+      }
+    }
+  })();
+})();
+
+/* ---------- Domain IP'leri ve telefon ülkesi için ek işaretler ---------- */
+const COUNTRY_XY={TR:[39,35],US:[38,-97],GB:[54,-2],DE:[51,10],FR:[46,2],RU:[60,90],NL:[52,5],IT:[42,12],ES:[40,-4],UA:[49,32],CN:[35,103],IN:[22,79],JP:[36,138],BR:[-10,-52],CA:[56,-106],AU:[-25,134],SA:[24,45],AE:[24,54],AZ:[40,48],IR:[32,53],IQ:[33,44],EG:[27,30],PL:[52,19],SE:[62,15],KR:[36,128],ID:[-2,118],MX:[23,-102],AR:[-34,-64],ZA:[-29,24]};
+
+async function locateExtras(t){
+  const r=report.results;
+  try{
+    if(t==="DOMAIN"&&r.dns&&Array.isArray(r.dns.Answer)){
+      const ips=[...new Set(r.dns.Answer.filter(a=>a.type===1).map(a=>a.data))].slice(0,3);
+      for(const ip of ips){
+        const d=await (await fetch(`/api/ip?ip=${E(ip)}`)).json();
+        if(typeof d.latitude==="number"&&typeof d.longitude==="number"){
+          $("gBg").classList.add("focus");
+          gBg.locate(d.latitude,d.longitude,d.city||ip);
+        }
+      }
+    }else if(t==="TELEFON"&&r.phoneinfo){
+      const xy=COUNTRY_XY[String(r.phoneinfo.region||"").toUpperCase()];
+      if(xy){
+        $("gBg").classList.add("focus");
+        gBg.locate(xy[0],xy[1],r.phoneinfo.region);
+      }
+    }
+  }catch(e){}
+}
+
+renderRecent();
+</script>
+</body>
+</html>
