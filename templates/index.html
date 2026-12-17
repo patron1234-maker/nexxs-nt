@@ -2,7 +2,7 @@
 <html lang="tr"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>NEXUS OSINT</title>
 <style>
-:root{--fg:#f5f5f5;--dim:#a1a1aa;--faint:#63636b;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);--card:rgba(255,255,255,.035);--red:#ff5d6c;--amber:#fbbf24;--green:#34d399;--acc:#fff;--acc-rgb:255,255,255;--r:18px;--r2:14px}
+:root{--fg:#f5f5f5;--dim:#a1a1aa;--faint:#63636b;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);--card:rgba(255,255,255,.035);--red:#ff5d6c;--amber:#fbbf24;--green:#34d399;--acc:#fff;--acc-rgb:255,255,255;--r:18px}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{min-height:100vh;background:#000;color:var(--fg);font-family:Inter,"Segoe UI",system-ui,sans-serif;overflow-x:hidden;line-height:1.55}
@@ -71,7 +71,6 @@ button:disabled{opacity:.5;cursor:wait}
 .block h3{font-size:11.5px;letter-spacing:3.5px;color:var(--dim);display:flex;align-items:center;gap:10px;padding:20px 22px 0;cursor:pointer;user-select:none}
 .block h3::before{content:"";width:7px;height:7px;background:var(--acc);border-radius:50%;flex:none}
 .block.err h3::before{background:var(--red)}
-.block h3 .cnt{margin-left:auto;font-family:inherit;font-size:10px;letter-spacing:1px;color:var(--faint);font-weight:600}
 .block .bd{padding:16px 22px 22px}
 .block.fold .bd{display:none}
 .block.fold h3{padding-bottom:18px}
@@ -136,6 +135,12 @@ tbody tr{cursor:pointer}tbody tr:hover{background:rgba(var(--acc-rgb),.07)}
 .meta2{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .meta2 span{padding:3px 9px;border:1px solid var(--line);border-radius:99px;font-size:11.5px;color:var(--dim);word-break:break-all}
 .ucard a.open{display:inline-block;margin-top:12px;font-size:11px;letter-spacing:2px;font-weight:700;color:var(--acc);text-decoration:none}
+.ucard .badge{display:inline-block;margin-left:7px;padding:2px 7px;border-radius:99px;font-size:9.5px;letter-spacing:1px;font-weight:800;vertical-align:middle}
+.badge.f{background:rgba(52,211,153,.14);color:#34d399;border:1px solid rgba(52,211,153,.4)}
+.badge.m{background:rgba(255,255,255,.05);color:#71717a;border:1px solid var(--line)}
+.badge.u{background:rgba(251,191,36,.12);color:#fbbf24;border:1px solid rgba(251,191,36,.35)}
+.ucard.miss{opacity:.62}
+.ucard.miss:hover{opacity:1}
 #uextra{margin-top:18px}
 #toast{position:fixed;left:50%;bottom:30px;z-index:60;transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:10px 20px;border-radius:99px;background:var(--acc);color:#000;font-size:12px;font-weight:800;letter-spacing:2px;transition:.3s}
 #toast.on{opacity:1;transform:translate(-50%,0)}
@@ -278,7 +283,7 @@ function toast(m){const t=$("toast");t.textContent=m;t.classList.add("on");clear
 document.addEventListener("click",e=>{
   const ub=e.target.closest("[data-user]");if(ub){showTab("user");userSearch(ub.dataset.user);return}
   const l=e.target.closest(".lk");if(l){qEl.value=l.dataset.q;detect();showTab("scan");run();return}
-  const h=e.target.closest(".panel h3, .block h3");
+  const h=e.target.closest(".block h3");
   if(h&&!e.target.closest(".lk")){h.parentElement.classList.toggle("fold");return}
   const c=e.target.closest(".cell");
   if(!c||!(resEl.contains(c)||$("hdrOut").contains(c)))return;
@@ -513,27 +518,56 @@ const probeAvatar=(a,u)=>new Promise(res=>{
   i.src=url;
 });
 function userCard(r){
-  const p=r.profile||{},av=safeUrl(p.avatar),meta=[];
-  if(p.followers!=null)meta.push(`${Number(p.followers).toLocaleString("tr-TR")} takipçi`);
+  const p=r.profile||{},st=r.status;
+  let av=safeUrl(p.avatar);
+  if(!av&&r.id==="roblox"){
+    const id=((p.extra||[]).find(e=>String(e[0]).toUpperCase()==="ID")||[])[1];
+    if(id)av="https://www.roblox.com/headshot-thumbnail/image?userId="+encodeURIComponent(id)+"&width=150&height=150&format=png";
+  }
+  const meta=[];
+  if(p.followers!=null)meta.push(Number(p.followers).toLocaleString("tr-TR")+" takipçi");
   if(p.location)meta.push(p.location);
-  if(p.joined)meta.push(`Katıldı: ${String(p.joined).slice(0,10)}`);
-  (p.extra||[]).slice(0,8).forEach(([k,v])=>meta.push(`${k}: ${v}`));
-  return `<div class="ucard"><div class="uh">${av?`<img src="${esc(av)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`:`<div class="ph">${esc((r.name||"?")[0])}</div>`}<div><b>${esc(p.name||UQ)}</b><small>${esc(r.name)} · ${esc(r.cat)}</small></div></div>${p.bio?`<p>${esc(String(p.bio).slice(0,220))}</p>`:""}${meta.length?`<div class="meta2">${meta.map(m=>`<span>${esc(m)}</span>`).join("")}</div>`:""}<a class="open" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer">PROFİLİ AÇ ↗</a></div>`;
+  if(p.joined)meta.push("Katıldı: "+String(p.joined).slice(0,10));
+  (p.extra||[]).slice(0,8).forEach(([k,v])=>meta.push(k+": "+v));
+  const badge=st==="found"?'<span class="badge f">VAR</span>'
+    :st==="missing"?'<span class="badge m">YOK</span>'
+    :st==="manual"?'<span class="badge m">MANUEL</span>'
+    :'<span class="badge u">?</span>';
+  const cls="ucard"+(st==="found"?"":" miss");
+  return `<div class="${cls}"><div class="uh">${av?`<img src="${esc(av)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`:`<div class="ph">${esc((r.name||"?")[0])}</div>`}<div><b>${esc(p.name||r.name)}${badge}</b><small>${esc(r.name)} · ${esc(r.cat)}</small></div></div>${p.bio?`<p>${esc(String(p.bio).slice(0,220))}</p>`:""}${meta.length?`<div class="meta2">${meta.map(m=>`<span>${esc(m)}</span>`).join("")}</div>`:""}<a class="open" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer">PROFİLİ AÇ ↗</a></div>`;
+}
+function uniqResults(){
+  const rank={found:4,missing:3,unknown:2,manual:1,"n/a":0},m=new Map();
+  URES.forEach(r=>{
+    const cur=m.get(r.id);
+    if(!cur||(rank[r.status]||0)>(rank[cur.status]||0))m.set(r.id,r);
+  });
+  return [...m.values()];
 }
 function renderUser(){
-  const found=URES.filter(r=>r.status==="found"),pop=found.filter(r=>POP.has(r.id)),cats=["Popüler","Tümü",...new Set(found.map(r=>r.cat))];
-  const cnt=c=>c==="Popüler"?pop.length:c==="Tümü"?found.length:found.filter(r=>r.cat===c).length;
-  $("ufilters").innerHTML=cats.map(c=>`<span class="rchip${c===UCAT?" on":""}" data-cat="${esc(c)}">${esc(c)} ${cnt(c)}</span>`).join("");
+  const base=uniqResults();
+  const found=base.filter(r=>r.status==="found");
+  const inCat=c=>c==="Popüler"?base.filter(r=>POP.has(r.id))
+    :c==="Tümü"?base
+    :base.filter(r=>r.cat===c);
+  const cats=["Popüler","Tümü",...new Set(found.map(r=>r.cat))];
+  $("ufilters").innerHTML=cats.map(c=>{
+    const n=inCat(c).filter(r=>r.status==="found").length;
+    return `<span class="rchip${c===UCAT?" on":""}" data-cat="${esc(c)}">${esc(c)} ${n}</span>`;
+  }).join("");
   document.querySelectorAll("#ufilters [data-cat]").forEach(el=>el.onclick=()=>{UCAT=el.dataset.cat;renderUser()});
-  const show=found.filter(r=>UCAT==="Tümü"?true:UCAT==="Popüler"?POP.has(r.id):r.cat===UCAT);
-  $("ugrid").innerHTML=show.length?show.map(userCard).join(""):(found.length?`<div class="qnote">Bu filtrede sonuç yok. "Tümü" sekmesine bak.</div>`:"");
+  const rank={found:4,missing:3,unknown:2,manual:1,"n/a":0};
+  const show=inCat(UCAT).slice().sort((a,b)=>(rank[b.status]||0)-(rank[a.status]||0)||a.name.localeCompare(b.name));
+  $("ugrid").innerHTML=show.length?show.map(userCard).join(""):
+    (base.length?`<div class="qnote">Bu kategoride platform yok.</div>`:"");
   if(!UDONE)return;
-  const miss=URES.filter(r=>r.status==="missing"),unk=URES.filter(r=>r.status==="unknown"),alt=new Set(),have=new Set(found.map(r=>r.id));
-  found.forEach(r=>((r.profile&&r.profile.extra)||[]).forEach(([k,v])=>{if(/^(github|x|twitter|twitch|instagram|youtube)$/i.test(k)&&/^[A-Za-z0-9._-]{2,40}$/.test(v)&&v.toLowerCase()!==UQ.toLowerCase())alt.add(v)}));
-  const man=(USITES||[]).filter(s=>s.manual&&!have.has(s.id));let h="";
+  const alt=new Set();
+  found.forEach(r=>((r.profile&&r.profile.extra)||[]).forEach(([k,v])=>{
+    if(/^(github|x|twitter|twitch|instagram|youtube)$/i.test(k)&&/^[A-Za-z0-9._-]{2,40}$/.test(v)&&v.toLowerCase()!==UQ.toLowerCase())alt.add(v);
+  }));
+  const man=base.filter(r=>r.status==="manual");let h="";
   if(alt.size)h+=block("BULUNAN DİĞER KULLANICI ADLARI",`<div class="qnote" style="margin:0">Bulunan profillerde geçen adlar. Tıkla ve ara.</div><div class="chips">${[...alt].map(a=>`<span class="chip ql" data-user="${esc(a)}" style="cursor:pointer">${esc(a)} ›</span>`).join("")}</div>`);
   if(man.length)h+=block("MANUEL KONTROL",`<div class="qnote" style="margin:0">Giriş isteyen ya da botları engelleyen siteler; bağlantıları kendin aç.</div><div class="chips">${man.map(s=>`<a class="chip ql" href="${esc(safeUrl(s.url.replace("{u}",E(UQ))))}" target="_blank" rel="noopener noreferrer">${esc(s.name)} ↗</a>`).join("")}</div>`);
-  if(miss.length||unk.length)h+=block("DİĞER SONUÇLAR",(miss.length?`<details><summary>BULUNAMAYAN PLATFORMLAR (${miss.length})</summary><div class="chips">${miss.map(r=>`<span class="chip">${esc(r.name)}${r.note?` · ${esc(r.note)}`:""}</span>`).join("")}</div></details>`:"")+(unk.length?`<details><summary>KONTROL EDİLEMEYEN (${unk.length})</summary><div class="chips">${unk.map(r=>`<span class="chip">${esc(r.name)}${r.note?` · ${esc(r.note)}`:""}</span>`).join("")}</div></details>`:""));
   if(found.length)h+=`<div class="export"><button onclick="userExport('json')">JSON İNDİR</button><button onclick="userExport('csv')">CSV İNDİR</button></div>`;
   $("uextra").innerHTML=h;
 }
@@ -554,7 +588,7 @@ async function userSearch(name){
       let r=await jf(`/api/usercheck?site=${E(s.id)}&u=${E(u)}`);
       if(!r||!r.status)r={id:s.id,name:s.name,cat:s.cat,url:s.url.replace("{u}",E(u)),status:"unknown",note:"Yanıt alınamadı"};
       if(u!==UQ)return;
-      done++;URES.push(r);upd();if(r.status==="found")renderUser();
+      done++;URES.push(r);upd();renderUser();
     }
   };
   const avWork=AV.map(a=>probeAvatar(a,u).then(res=>{
@@ -564,7 +598,7 @@ async function userSearch(name){
     if(res)Object.assign(r,{status:"found",profile:{name:u,avatar:res,extra:[["Doğrulama","dolaylı (avatar servisi)"]]}});
     else if(res===false)Object.assign(r,{status:"missing",note:"bulunamadı ya da günlük limit doldu"});
     else Object.assign(r,{status:"unknown",note:"zaman aşımı"});
-    done++;URES.push(r);upd();if(r.status==="found")renderUser();
+    done++;URES.push(r);upd();renderUser();
   }));
   await Promise.all([...Array.from({length:6},worker),...avWork]);
   if(u!==UQ)return;
@@ -680,7 +714,7 @@ const GLAND=(()=>{const out=[],D=Math.PI/180,s=LOW?3.6:3.2;
   return out})();
 
 class Globe{
-  constructor(cv,o={}){this.cv=cv;this.o=o;this.ctx=cv.getContext("2d");this.lon0=.5;this.lat0=.35;this.vel=0;this.boost=1;this.t=0;this.markers=[];this.target=null;this.dragging=false;this.on=true;this.size();resizers.push(()=>this.size());if(o.drag)this.bindDrag();tickers.push(()=>this.frame())}
+  constructor(cv,o={}){this.cv=cv;this.o=o;this.ctx=cv.getContext("2d");this.lon0=.5;this.lat0=.35;this.vel=0;this.boost=1;this.t=0;this.markers=[];this.target=null;this.dragging=false;this.size();resizers.push(()=>this.size());if(o.drag)this.bindDrag();tickers.push(()=>this.frame())}
   size(){const r=this.cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,1.25);this.w=r.width||300;this.h=r.height||300;this.cv.width=Math.round(this.w*d);this.cv.height=Math.round(this.h*d);this.ctx.setTransform(d,0,0,d,0,0)}
   bindDrag(){
     let lx=0,ly=0;
@@ -694,7 +728,6 @@ class Globe{
   proj(la,lo,k=1){const cl=Math.cos(la),sl=Math.sin(la),dl=lo-this.lon0,c0=Math.cos(this.lat0),s0=Math.sin(this.lat0);return{x:cl*Math.sin(dl)*k,y:(c0*sl-s0*cl*Math.cos(dl))*k,z:s0*sl+c0*cl*Math.cos(dl)}}
   frame(){
     if(this.o.skip&&scrollY>260)return;
-    if(this.o.drag&&!this.boost&&this.cv.getBoundingClientRect().top>innerHeight)return;
     this.t+=.016*SPD;
     if(!this.dragging){
       if(this.target){let dl=this.target.lo-this.lon0;dl=Math.atan2(Math.sin(dl),Math.cos(dl));this.lon0+=dl*.06;this.lat0+=(Math.max(-.9,Math.min(.9,this.target.la))-this.lat0)*.06}
