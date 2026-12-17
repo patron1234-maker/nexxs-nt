@@ -1,4 +1,5 @@
 import os, re, time, hashlib, ipaddress, threading
+import html as _html
 from datetime import datetime, timezone
 import requests, phonenumbers
 from phonenumbers import geocoder, carrier, PhoneNumberType
@@ -463,6 +464,15 @@ def strip_html(s):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s or "")).strip() or None
 
 
+def og(t, prop):
+    for pat in (rf'<meta[^>]+property=["\']{prop}["\'][^>]*content=["\']([^"\']*)',
+                rf'<meta[^>]+content=["\']([^"\']*)["\'][^>]*property=["\']{prop}["\']'):
+        m = re.search(pat, t, re.I)
+        if m:
+            return _html.unescape(m.group(1)).strip() or None
+    return None
+
+
 def site(id, name, cat, url, kind="status", **kw):
     return {"id": id, "name": name, "cat": cat, "url": url, "kind": kind, **kw}
 
@@ -477,6 +487,9 @@ def k_status(s, u):
             return {"status": "missing"}
         if s.get("missing_text") and s["missing_text"].lower() in r.text.lower():
             return {"status": "missing"}
+        if s.get("og"):
+            return {"status": "found", "profile": P(name=og(r.text, "og:title"), bio=og(r.text, "og:description"),
+                                                    avatar=og(r.text, "og:image"))}
         return {"status": "found"}
     return {"status": "unknown", "note": f"HTTP {r.status_code}"}
 
@@ -491,6 +504,16 @@ def k_json(s, u):
     if not s["test"](j):
         return {"status": "missing"}
     return {"status": "found", "profile": s["parse"](j)}
+
+
+def k_tg(s, u):
+    r = US.get(f"https://t.me/{u}", headers=BH, timeout=UT)
+    if r.status_code != 200:
+        return {"status": "unknown", "note": f"HTTP {r.status_code}"}
+    title = og(r.text, "og:title") or ""
+    if not title or title.lower().startswith("telegram: contact"):
+        return {"status": "missing"}
+    return {"status": "found", "profile": P(name=title, bio=og(r.text, "og:description"), avatar=og(r.text, "og:image"))}
 
 
 def k_steam(s, u):
@@ -543,7 +566,7 @@ def k_twitch(s, u):
                                             joined=(us.get("createdAt") or "")[:10])}
 
 
-KINDS = {"status": k_status, "json": k_json, "steam": k_steam, "roblox": k_roblox, "twitch": k_twitch}
+KINDS = {"status": k_status, "json": k_json, "tg": k_tg, "steam": k_steam, "roblox": k_roblox, "twitch": k_twitch}
 
 
 def p_gitlab(j):
@@ -682,6 +705,7 @@ SITES = [
                            url="https://bsky.app/profile/" + str(j.get("handle")))),
     site("youtube", "YouTube", "Sosyal", "https://www.youtube.com/@{u}", headers={"Cookie": "CONSENT=YES+1; SOCS=CAI"}),
     site("tumblr", "Tumblr", "Sosyal", "https://{u}.tumblr.com", rx=r"^[A-Za-z0-9-]{1,40}$"),
+    site("telegram", "Telegram", "Sosyal", "https://t.me/{u}", "tg", rx=r"^[A-Za-z0-9_]{5,32}$"),
 ]
 
 for _i, _n, _c, _u in [
@@ -714,12 +738,15 @@ for _i, _n, _c, _u in [
     ("snapchat", "Snapchat", "Sosyal", "https://www.snapchat.com/add/{u}"),
     ("threads", "Threads", "Sosyal", "https://www.threads.net/@{u}"),
     ("linkedin", "LinkedIn", "Sosyal", "https://www.linkedin.com/in/{u}"),
-    ("telegram", "Telegram", "Sosyal", "https://t.me/{u}"),
     ("spotify", "Spotify", "Müzik / Medya", "https://open.spotify.com/user/{u}"),
     ("psn", "PSNProfiles", "Oyun", "https://psnprofiles.com/{u}"),
     ("xbox", "Xbox Gamertag", "Oyun", "https://xboxgamertag.com/search/{u}"),
 ]:
     SITES.append(site(_i, _n, _c, _u, "manual", manual=True))
+
+for _s in SITES:
+    if _s["id"] in ("youtube", "pinterest", "soundcloud", "linktree", "vimeo", "medium"):
+        _s["og"] = True
 
 SITE_MAP = {s["id"]: s for s in SITES}
 

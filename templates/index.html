@@ -180,13 +180,13 @@ footer{margin-top:44px;text-align:center;font-size:11px;color:var(--faint);line-
 <button class="fcard" onclick="ex('example.com')"><b>DOMAIN</b><span>DNS, WHOIS/RDAP, alt alan adları, Wayback, SPF/DMARC.</span><i>ÖRNEK DENE ›</i></button>
 <button class="fcard" onclick="ex('8.8.8.8')"><b>IP ADRESİ</b><span>Konum, ASN ve organizasyon; globe üzerinde işaretlenir.</span><i>ÖRNEK DENE ›</i></button>
 <button class="fcard" onclick="ex('test@example.com')"><b>E-POSTA</b><span>Sızıntı, stealer kaydı ve Gravatar profili.</span><i>ÖRNEK DENE ›</i></button>
-<button class="fcard" onclick="showTab('user');$('uq').focus()"><b>KULLANICI ADI</b><span>Sosyal medya, oyun ve geliştirici platformlarında hesap arama.</span><i>HESAP ARA ›</i></button></div>
+<button class="fcard" onclick="showTab('user');$('uq').focus()"><b>KULLANICI ADI</b><span>Instagram, TikTok, X, YouTube, oyun ve daha fazlasında hesap arama.</span><i>HESAP ARA ›</i></button></div>
 <div id="results"></div>
 <div class="export hidden" id="exportBar"><button onclick="downloadJSON()">JSON İNDİR</button><button onclick="copyJSON(this)">KOPYALA</button><button onclick="downloadTXT()">TXT İNDİR</button></div>
 </div>
 
 <div id="pane-user" class="pane hidden"><h2>KULLANICI ADI ARAMA</h2>
-<p class="help">Bir kullanıcı adı yaz; sosyal medya, oyun ve geliştirici platformlarında aynı isimle açılmış herkese açık hesapları arar. Bulunan sonuçlar bir ipucudur, aynı kişi olduğunu kanıtlamaz.</p>
+<p class="help">Bir kullanıcı adı yaz; sosyal medya, oyun ve diğer platformlarda aynı isimle açılmış herkese açık hesapları arar. Bulunan sonuçlar bir ipucudur, aynı kişi olduğunu kanıtlamaz.</p>
 <div class="search" style="margin-top:8px"><input id="uq" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Kullanıcı adı (örn. johndoe)" onkeydown="if(event.key==='Enter')userSearch()"><button id="ubtn" onclick="userSearch()">ARA</button></div>
 <div class="ustat" id="ustat"></div><div class="bar" id="ubar"><i></i></div><div class="ufilters" id="ufilters"></div><div class="ugrid" id="ugrid"></div><div id="uextra"></div></div>
 
@@ -206,7 +206,7 @@ footer{margin-top:44px;text-align:center;font-size:11px;color:var(--faint);line-
 <input class="pin" id="pwdIn" type="password" autocomplete="off" placeholder="Kontrol edilecek parola" onkeydown="if(event.key==='Enter')checkPwd()">
 <button class="pbtn" onclick="checkPwd()">KONTROL ET</button><div id="pwdOut"></div></div>
 
-<footer>NEXUS OSINT · Yalnızca eğitim, güvenlik araştırması ve kendi varlıkların için.<br>Hudson Rock · XposedOrNot · Powered by <a href="https://leakcheck.io" target="_blank" rel="noopener noreferrer">LeakCheck</a> · Gravatar · Google DNS · RDAP · crt.sh · Wayback · ipwho.is · ip-api.com · libphonenumber · japi.rest · Pwned Passwords</footer>
+<footer>NEXUS OSINT · Yalnızca eğitim, güvenlik araştırması ve kendi varlıkların için.<br>Hudson Rock · XposedOrNot · Powered by <a href="https://leakcheck.io" target="_blank" rel="noopener noreferrer">LeakCheck</a> · Gravatar · Google DNS · RDAP · crt.sh · Wayback · ipwho.is · ip-api.com · libphonenumber · japi.rest · Pwned Passwords · Avatars by <a href="https://unavatar.io" target="_blank" rel="noopener noreferrer">unavatar.io</a></footer>
 </div>
 <div id="toast"></div>
 <div id="welcome"><div class="wbox"><div class="wtag">GLOBAL INTELLIGENCE TERMINAL</div><h2>NEXUS OSINT</h2>
@@ -485,8 +485,17 @@ const downloadTXT=()=>saveFile(`NEXUS OSINT RAPORU\nSorgu: ${report.query}\nTür
 async function copyJSON(el){try{await navigator.clipboard.writeText(JSON.stringify(report,null,2));el.textContent="KOPYALANDI ✓"}catch(e){el.textContent="KOPYALANAMADI"}setTimeout(()=>el.textContent="KOPYALA",1500)}
 
 /* Kullanıcı adı arama */
-let USITES=null,URES=[],UCAT="Tümü",UQ="",UDONE=false;
+let USITES=null,URES=[],UCAT="Popüler",UQ="",UDONE=false;
+const POP=new Set(["instagram","x","tiktok","threads","youtube","twitch","steam","roblox","minecraft","reddit","github","telegram","pinterest","soundcloud","chess","spotify","snapchat","facebook"]);
+const AV=[["instagram","Instagram","instagram"],["x","X / Twitter","x"],["tiktok","TikTok","tiktok"],["threads","Threads","threads"]];
 const safeUrl=u=>/^https?:\/\//i.test(u||"")?u:"";
+const probeAvatar=(a,u)=>new Promise(res=>{
+  const url=`https://unavatar.io/${a[2]}/${E(u)}?fallback=false`,i=new Image(),t=setTimeout(()=>res(null),12000);
+  i.referrerPolicy="no-referrer";
+  i.onload=()=>{clearTimeout(t);res(url)};
+  i.onerror=()=>{clearTimeout(t);res(false)};
+  i.src=url;
+});
 function userCard(r){
   const p=r.profile||{},av=safeUrl(p.avatar),meta=[];
   if(p.followers!=null)meta.push(`${Number(p.followers).toLocaleString("tr-TR")} takipçi`);
@@ -496,17 +505,19 @@ function userCard(r){
   return `<div class="ucard"><div class="uh">${av?`<img src="${esc(av)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`:`<div class="ph">${esc((r.name||"?")[0])}</div>`}<div><b>${esc(p.name||UQ)}</b><small>${esc(r.name)} · ${esc(r.cat)}</small></div></div>${p.bio?`<p>${esc(String(p.bio).slice(0,220))}</p>`:""}${meta.length?`<div class="meta2">${meta.map(m=>`<span>${esc(m)}</span>`).join("")}</div>`:""}<a class="open" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer">PROFİLİ AÇ ↗</a></div>`;
 }
 function renderUser(){
-  const found=URES.filter(r=>r.status==="found"),cats=["Tümü",...new Set(found.map(r=>r.cat))];
-  $("ufilters").innerHTML=cats.map(c=>`<span class="rchip${c===UCAT?" on":""}" data-cat="${esc(c)}">${esc(c)} ${c==="Tümü"?found.length:found.filter(r=>r.cat===c).length}</span>`).join("");
+  const found=URES.filter(r=>r.status==="found"),pop=found.filter(r=>POP.has(r.id)),cats=["Popüler","Tümü",...new Set(found.map(r=>r.cat))];
+  const cnt=c=>c==="Popüler"?pop.length:c==="Tümü"?found.length:found.filter(r=>r.cat===c).length;
+  $("ufilters").innerHTML=cats.map(c=>`<span class="rchip${c===UCAT?" on":""}" data-cat="${esc(c)}">${esc(c)} ${cnt(c)}</span>`).join("");
   document.querySelectorAll("#ufilters [data-cat]").forEach(el=>el.onclick=()=>{UCAT=el.dataset.cat;renderUser()});
-  $("ugrid").innerHTML=found.filter(r=>UCAT==="Tümü"||r.cat===UCAT).map(userCard).join("");
+  const show=found.filter(r=>UCAT==="Tümü"?true:UCAT==="Popüler"?POP.has(r.id):r.cat===UCAT);
+  $("ugrid").innerHTML=show.length?show.map(userCard).join(""):(found.length?`<div class="qnote">Bu filtrede sonuç yok. "Tümü" sekmesine bak.</div>`:"");
   if(!UDONE)return;
-  const miss=URES.filter(r=>r.status==="missing"),unk=URES.filter(r=>r.status==="unknown"),alt=new Set();
+  const miss=URES.filter(r=>r.status==="missing"),unk=URES.filter(r=>r.status==="unknown"),alt=new Set(),have=new Set(found.map(r=>r.id));
   found.forEach(r=>((r.profile&&r.profile.extra)||[]).forEach(([k,v])=>{if(/^(github|x|twitter|twitch|instagram|youtube)$/i.test(k)&&/^[A-Za-z0-9._-]{2,40}$/.test(v)&&v.toLowerCase()!==UQ.toLowerCase())alt.add(v)}));
-  const man=(USITES||[]).filter(s=>s.manual);let h="";
+  const man=(USITES||[]).filter(s=>s.manual&&!have.has(s.id));let h="";
   if(alt.size)h+=block("BULUNAN DİĞER KULLANICI ADLARI",`<div class="qnote" style="margin:0">Bulunan profillerde geçen adlar. Tıkla ve ara.</div><div class="chips">${[...alt].map(a=>`<span class="chip ql" data-user="${esc(a)}" style="cursor:pointer">${esc(a)} ›</span>`).join("")}</div>`);
-  h+=block("MANUEL KONTROL",`<div class="qnote" style="margin:0">Giriş isteyen ya da botları engelleyen siteler; bağlantıları kendin aç.</div><div class="chips">${man.map(s=>`<a class="chip ql" href="${esc(safeUrl(s.url.replace("{u}",E(UQ))))}" target="_blank" rel="noopener noreferrer">${esc(s.name)} ↗</a>`).join("")}</div>`);
-  if(miss.length||unk.length)h+=block("DİĞER SONUÇLAR",(miss.length?`<details><summary>BULUNAMAYAN PLATFORMLAR (${miss.length})</summary><div class="chips">${miss.map(r=>`<span class="chip">${esc(r.name)}</span>`).join("")}</div></details>`:"")+(unk.length?`<details><summary>KONTROL EDİLEMEYEN (${unk.length})</summary><div class="chips">${unk.map(r=>`<span class="chip">${esc(r.name)}${r.note?` · ${esc(r.note)}`:""}</span>`).join("")}</div></details>`:""));
+  if(man.length)h+=block("MANUEL KONTROL",`<div class="qnote" style="margin:0">Giriş isteyen ya da botları engelleyen siteler; bağlantıları kendin aç.</div><div class="chips">${man.map(s=>`<a class="chip ql" href="${esc(safeUrl(s.url.replace("{u}",E(UQ))))}" target="_blank" rel="noopener noreferrer">${esc(s.name)} ↗</a>`).join("")}</div>`);
+  if(miss.length||unk.length)h+=block("DİĞER SONUÇLAR",(miss.length?`<details><summary>BULUNAMAYAN PLATFORMLAR (${miss.length})</summary><div class="chips">${miss.map(r=>`<span class="chip">${esc(r.name)}${r.note?` · ${esc(r.note)}`:""}</span>`).join("")}</div></details>`:"")+(unk.length?`<details><summary>KONTROL EDİLEMEYEN (${unk.length})</summary><div class="chips">${unk.map(r=>`<span class="chip">${esc(r.name)}${r.note?` · ${esc(r.note)}`:""}</span>`).join("")}</div></details>`:""));
   if(found.length)h+=`<div class="export"><button onclick="userExport('json')">JSON İNDİR</button><button onclick="userExport('csv')">CSV İNDİR</button></div>`;
   $("uextra").innerHTML=h;
 }
@@ -514,26 +525,35 @@ async function userSearch(name){
   const u=String(name||$("uq").value).trim().replace(/^@/,"");
   $("uq").value=u;
   if(!/^[A-Za-z0-9._-]{2,40}$/.test(u)){toast("GEÇERSİZ KULLANICI ADI");return}
-  showTab("user");UQ=u;URES=[];UCAT="Tümü";UDONE=false;
+  showTab("user");UQ=u;URES=[];UCAT="Popüler";UDONE=false;
   $("ubtn").disabled=true;$("ubar").classList.add("on");
   $("ugrid").innerHTML="";$("uextra").innerHTML="";$("ufilters").innerHTML="";$("ustat").textContent="Platformlar yükleniyor…";
   if(!USITES)USITES=await jf("/api/usersites");
   if(!USITES){$("ustat").textContent="Platform listesi alınamadı.";$("ubtn").disabled=false;$("ubar").classList.remove("on");return}
-  const list=USITES.filter(s=>!s.manual),queue=[...list];let done=0,found=0;
+  const list=USITES.filter(s=>!s.manual),queue=[...list],total=list.length+AV.length;let done=0;
+  const upd=()=>{$("ustat").textContent=`${done}/${total} platform kontrol edildi · ${URES.filter(r=>r.status==="found").length} hesap bulundu`};
   const worker=async()=>{
     while(queue.length){
       const s=queue.shift();
       let r=await jf(`/api/usercheck?site=${E(s.id)}&u=${E(u)}`);
       if(!r||!r.status)r={id:s.id,name:s.name,cat:s.cat,url:s.url.replace("{u}",E(u)),status:"unknown",note:"Yanıt alınamadı"};
       if(u!==UQ)return;
-      done++;URES.push(r);if(r.status==="found"){found++;renderUser()}
-      $("ustat").textContent=`${done}/${list.length} platform kontrol edildi · ${found} hesap bulundu`;
+      done++;URES.push(r);upd();if(r.status==="found")renderUser();
     }
   };
-  await Promise.all(Array.from({length:6},worker));
+  const avWork=AV.map(a=>probeAvatar(a,u).then(res=>{
+    if(u!==UQ)return;
+    const site=USITES.find(s=>s.id===a[0]),url=site?site.url.replace("{u}",E(u)):"";
+    const r={id:a[0],name:a[1],cat:"Sosyal",url};
+    if(res)Object.assign(r,{status:"found",profile:{name:u,avatar:res,extra:[["Doğrulama","dolaylı (avatar servisi)"]]}});
+    else if(res===false)Object.assign(r,{status:"missing",note:"bulunamadı ya da günlük limit doldu"});
+    else Object.assign(r,{status:"unknown",note:"zaman aşımı"});
+    done++;URES.push(r);upd();if(r.status==="found")renderUser();
+  }));
+  await Promise.all([...Array.from({length:6},worker),...avWork]);
   if(u!==UQ)return;
   UDONE=true;const unk=URES.filter(r=>r.status==="unknown").length;
-  $("ustat").textContent=`${list.length} platform kontrol edildi · ${found} hesap bulundu${unk?` · ${unk} kontrol edilemedi`:""}`;
+  $("ustat").textContent=`${total} platform kontrol edildi · ${URES.filter(r=>r.status==="found").length} hesap bulundu${unk?` · ${unk} kontrol edilemedi`:""}`;
   $("ubar").classList.remove("on");$("ubtn").disabled=false;renderUser();
 }
 function userExport(t){
@@ -626,9 +646,9 @@ const LOW=matchMedia("(max-width:700px)").matches||(navigator.hardwareConcurrenc
 
 /* Globe */
 const LAND_POLYS=[
-[[-168,66],[-160,71],[-140,70],[-125,70],[-95,72],[-82,69],[-80,63],[-94,59],[-90,52],[-80,52],[-78,62],[-68,60],[-62,56],[-56,52],[-66,45],[-70,42],[-76,37],[-81,31],[-80,25],[-83,29],[-90,30],[-97,27],[-97,21],[-90,21],[-87,21],[-88,16],[-83,10],[-79,9],[-83,8],[-86,12],[-92,15],[-105,20],[-110,24],[-112,30],[-115,30],[-117,33],[-121,35],[-124,40],[-124,48],[-130,54],[-138,59],[-150,60],[-158,57],[-165,60],[-166,64]],
-[[-80,9],[-72,12],[-62,10],[-52,5],[-50,0],[-44,-2],[-35,-6],[-39,-14],[-41,-22],[-48,-26],[-54,-34],[-58,-38],[-65,-42],[-68,-50],[-69,-55],[-74,-52],[-74,-40],[-71,-30],[-70,-18],[-76,-14],[-81,-5],[-80,0],[-77,6]],
-[[-9,37],[-9,43],[-2,43.5],[-4,48],[2,51],[8,54],[9,57],[11,59],[5,59],[5,62],[14,67],[20,70],[28,71],[40,67],[44,68],[60,69],[70,73],[90,76],[110,77],[130,72],[150,71],[170,70],[178,66],[165,60],[160,62],[156,51],[142,54],[140,48],[132,43],[129,35],[126,38],[122,40],[118,38],[122,31],[120,24],[110,20],[108,15],[109,11],[105,9],[100,13],[100,7],[103,1],[98,8],[98,16],[94,17],[91,22],[87,21],[80,15],[78,8],[73,17],[72,21],[67,24],[62,25],[57,26],[57,22],[52,16],[43,13],[38,21],[35,28],[34,31],[36,36],[30,36],[27,37],[26,40],[23,40],[21,38],[19,41],[14,45],[12,44],[16,41],[18,40],[16,38],[12,42],[9,44],[3,43],[0,39],[-2,37],[-5,36]],
+[[-168,66],[-160,71],[-140,70],[-125,70],[-95,72],[-82,69],[-80,63],[-94,59],[-90,52],[-78,62],[-68,60],[-56,52],[-66,45],[-76,37],[-81,31],[-80,25],[-90,30],[-97,27],[-97,21],[-88,16],[-83,10],[-79,9],[-92,15],[-105,20],[-112,30],[-117,33],[-124,40],[-124,48],[-138,59],[-150,60],[-165,60]],
+[[-80,9],[-62,10],[-50,0],[-35,-6],[-41,-22],[-54,-34],[-65,-42],[-69,-55],[-74,-40],[-70,-18],[-81,-5],[-77,6]],
+[[-9,37],[-9,43],[-4,48],[2,51],[8,54],[11,59],[5,59],[5,62],[14,67],[28,71],[44,68],[70,73],[110,77],[150,71],[178,66],[160,62],[156,51],[142,54],[132,43],[129,35],[122,40],[118,38],[122,31],[120,24],[110,20],[109,11],[105,9],[100,7],[103,1],[98,8],[98,16],[91,22],[87,21],[80,15],[78,8],[73,17],[67,24],[57,26],[57,22],[52,16],[43,13],[38,21],[35,28],[34,31],[36,36],[27,37],[26,40],[23,40],[21,38],[19,41],[14,45],[16,41],[16,38],[12,42],[9,44],[3,43],[0,39],[-5,36]],
 [[-17,21],[-10,30],[-6,36],[10,37],[11,33],[20,31],[32,31],[34,28],[38,20],[43,12],[51,12],[48,5],[40,-3],[40,-15],[35,-24],[32,-29],[27,-34],[20,-35],[18,-32],[12,-18],[13,-8],[9,-1],[9,4],[5,6],[-4,5],[-8,4],[-13,8],[-17,14]],
 [[114,-22],[122,-18],[130,-12],[137,-12],[141,-17],[146,-19],[153,-26],[150,-37],[141,-38],[135,-34],[130,-32],[115,-34],[113,-26]],
 [[-55,60],[-45,60],[-20,70],[-20,80],[-60,82],[-70,78],[-55,70]],
@@ -695,7 +715,7 @@ class Globe{
     c.stroke();
   }
 }
-const gBg=new Globe($("gBg"),{markers:true,drag:true}),gLogo=new Globe($("gLogo"),{stride:3});
+const gBg=new Globe($("gBg"),{markers:true,drag:true}),gLogo=new Globe($("gLogo"),{stride:3,skip:true});
 
 (function(){
   const cv=$("gPart"),c=cv.getContext("2d");let w,h,pts=[];
